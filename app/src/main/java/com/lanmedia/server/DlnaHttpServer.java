@@ -368,6 +368,9 @@ public final class DlnaHttpServer {
         String action = soap.action;
         if ("Browse".equals(action)) {
             String objectId = soap.get("ObjectID", DlnaCatalog.ROOT_ID);
+            if (objectId == null || objectId.isEmpty()) {
+                objectId = DlnaCatalog.ROOT_ID;
+            }
             String browseFlag = soap.get("BrowseFlag", "BrowseDirectChildren");
             int startingIndex = parseNonNegativeInt(soap.get("StartingIndex", "0"), 0);
             int requestedCount = parseNonNegativeInt(soap.get("RequestedCount", "0"), 0);
@@ -397,7 +400,9 @@ public final class DlnaHttpServer {
                 }
                 totalMatches = children.size();
                 int start = Math.min(startingIndex, totalMatches);
-                int end = (requestedCount <= 0) ? totalMatches : Math.min(totalMatches, start + requestedCount);
+                int end = (requestedCount <= 0)
+                        ? totalMatches
+                        : (int) Math.min((long) totalMatches, (long) start + (long) requestedCount);
                 numberReturned = Math.max(0, end - start);
 
                 StringBuilder sb = new StringBuilder(256 + numberReturned * 320);
@@ -1050,8 +1055,11 @@ public final class DlnaHttpServer {
 
     private static int parseNonNegativeInt(String value, int fallback) {
         try {
-            int parsed = Integer.parseInt(value.trim());
-            return Math.max(0, parsed);
+            long parsed = Long.parseLong(value.trim());
+            if (parsed <= 0L) {
+                return 0;
+            }
+            return (parsed > Integer.MAX_VALUE) ? Integer.MAX_VALUE : (int) parsed;
         } catch (Exception e) {
             return fallback;
         }
