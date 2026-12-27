@@ -45,12 +45,18 @@ public final class MediaServerService extends Service {
     private ServerConfig config;
     private MdnsManager mdnsManager;
     private volatile FtpServer ftpServer;
+    private volatile DlnaHttpServer dlnaHttpServer;
+    private volatile SsdpServer ssdpServer;
     private volatile List<String> activeWarnings = Collections.emptyList();
-    private volatile int activePort = ServerConfig.DEFAULT_FTP_PORT;
+    private volatile boolean activeFtpRunning = false;
+    private volatile int activeFtpPort = ServerConfig.DEFAULT_FTP_PORT;
+    private volatile boolean activeDlnaRunning = false;
+    private volatile int activeDlnaPort = ServerConfig.DEFAULT_DLNA_PORT;
     private volatile String activeServerName = ServerConfig.DEFAULT_SERVER_NAME;
 
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
+    private WifiManager.MulticastLock multicastLock;
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
     private boolean receiversRegistered = false;
@@ -68,7 +74,9 @@ public final class MediaServerService extends Service {
     public void onCreate() {
         super.onCreate();
         config = new ServerConfig(this);
-        mdnsManager = new MdnsManager(this);
+        if (BuildConfig.ENABLE_FTP) {
+            mdnsManager = new MdnsManager();
+        }
         connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         createNotificationChannel();
     }
@@ -81,12 +89,18 @@ public final class MediaServerService extends Service {
             return START_NOT_STICKY;
         }
 
-        activePort = config.getFtpPort();
+        activeFtpPort = config.getFtpPort();
+        activeDlnaPort = config.getDlnaPort();
         activeServerName = config.getServerName();
-        startAsForeground(buildNotification("Starting FTP server...", false));
+        activeFtpRunning = false;
+        activeDlnaRunning = false;
+        startAsForeground(buildNotification("Starting media server...", false));
         ServerState.update(new ServerState.Snapshot(
                 ServerState.Status.STARTING,
-                activePort,
+                false,
+                activeFtpPort,
+                false,
+                activeDlnaPort,
                 activeServerName,
                 Collections.emptyList(),
                 Collections.emptyList(),
@@ -100,57 +114,110 @@ public final class MediaServerService extends Service {
     private void startServerInternal() {
         stopActiveComponents();
 
-        int port = config.getFtpPort();
+        boolean enableFtp = BuildConfig.ENABLE_FTP && config.isFtpEnabled();
+        boolean enableDlna = BuildConfig.ENABLE_DLNA && config.isDlnaEnabled();
+        int ftpPort = config.getFtpPort();
+        int dlnaPort = config.getDlnaPort();
         String serverName = config.getServerName();
-        activePort = port;
+        activeFtpPort = ftpPort;
+        activeDlnaPort = dlnaPort;
         activeServerName = serverName;
+
+        if (!enableFtp && !enableDlna) {
+            publishErrorAndStop("Enable at least one protocol (FTP or DLNA).", ftpPort, dlnaPort, serverName, Collections.emptyList());
+            return;
+        }
+        if (enableFtp && enableDlna && ftpPort == dlnaPort) {
+            publishErrorAndStop("FTP and DLNA ports cannot be the same (" + ftpPort + ").", ftpPort, dlnaPort, serverName, Collections.emptyList());
+            return;
+        }
 
         VirtualFileSystem vfs = new VirtualFileSystem(config.getSharedFolders());
         activeWarnings = vfs.getWarnings();
 
-        FtpServer server = new FtpServer(port, ServerConfig.PASV_PORT_MIN, ServerConfig.PASV_PORT_MAX, vfs);
         try {
-            server.start();
-            ftpServer = server;
             acquirePowerLocks();
+            acquireMulticastLock();
+
+            if (BuildConfig.ENABLE_FTP && enableFtp) {
+                FtpServer server = new FtpServer(ftpPort, ServerConfig.PASV_PORT_MIN, ServerConfig.PASV_PORT_MAX, vfs);
+                server.start();
+                ftpServer = server;
+                if (mdnsManager != null) {
+                    mdnsManager.start(serverName, ftpPort);
+                }
+                activeFtpRunning = true;
+            }
+
+            if (BuildConfig.ENABLE_DLNA && enableDlna) {
+                String udn = config.getDlnaUdn();
+                DlnaCatalog catalog = new DlnaCatalog(vfs);
+                DlnaHttpServer http = new DlnaHttpServer(dlnaPort, serverName, udn, catalog);
+                http.start();
+                dlnaHttpServer = http;
+
+                SsdpServer ssdp = new SsdpServer(dlnaPort, udn);
+                ssdp.start();
+                ssdpServer = ssdp;
+                activeDlnaRunning = true;
+            }
+
             registerNetworkObservers();
-            mdnsManager.start(serverName, port);
 
             List<NetworkUtils.LanInterface> interfaces = NetworkUtils.getActiveLanInterfaces();
             ServerState.update(new ServerState.Snapshot(
                     ServerState.Status.RUNNING,
-                    port,
+                    activeFtpRunning,
+                    ftpPort,
+                    activeDlnaRunning,
+                    dlnaPort,
                     serverName,
                     interfaces,
                     activeWarnings,
                     null
             ));
-            updateNotification(buildRunningSummary(interfaces, port));
+            updateNotification(buildRunningSummary(interfaces, activeFtpRunning, ftpPort, activeDlnaRunning, dlnaPort));
         } catch (Exception e) {
             stopActiveComponents();
             String msg = (e.getMessage() != null && !e.getMessage().isEmpty())
                     ? e.getMessage()
-                    : "Failed to bind FTP port " + port;
-            ServerState.update(new ServerState.Snapshot(
-                    ServerState.Status.ERROR,
-                    port,
-                    serverName,
-                    Collections.emptyList(),
-                    activeWarnings,
-                    msg
-            ));
-            mainHandler.post(() -> {
-                stopForegroundCompat();
-                stopSelf();
-            });
+                    : "Failed to start server";
+            publishErrorAndStop(msg, ftpPort, dlnaPort, serverName, activeWarnings);
         }
+    }
+
+    private void publishErrorAndStop(
+            String message,
+            int ftpPort,
+            int dlnaPort,
+            String serverName,
+            List<String> warnings
+    ) {
+        ServerState.update(new ServerState.Snapshot(
+                ServerState.Status.ERROR,
+                false,
+                ftpPort,
+                false,
+                dlnaPort,
+                serverName,
+                Collections.emptyList(),
+                warnings,
+                message
+        ));
+        mainHandler.post(() -> {
+            stopForegroundCompat();
+            stopSelf();
+        });
     }
 
     private void stopServerAndService() {
         stopActiveComponents();
         ServerState.update(new ServerState.Snapshot(
                 ServerState.Status.STOPPED,
-                activePort,
+                false,
+                activeFtpPort,
+                false,
+                activeDlnaPort,
                 activeServerName,
                 Collections.emptyList(),
                 Collections.emptyList(),
@@ -164,14 +231,34 @@ public final class MediaServerService extends Service {
         mainHandler.removeCallbacks(debouncedNetworkRefresh);
         unregisterNetworkObservers();
 
-        FtpServer current = ftpServer;
-        ftpServer = null;
-        if (current != null) {
-            current.stop();
+        activeFtpRunning = false;
+        activeDlnaRunning = false;
+
+        if (BuildConfig.ENABLE_FTP) {
+            FtpServer currentFtp = ftpServer;
+            ftpServer = null;
+            if (currentFtp != null) {
+                currentFtp.stop();
+            }
+            if (mdnsManager != null) {
+                mdnsManager.stop();
+            }
         }
-        if (mdnsManager != null) {
-            mdnsManager.stop();
+
+        if (BuildConfig.ENABLE_DLNA) {
+            SsdpServer currentSsdp = ssdpServer;
+            ssdpServer = null;
+            if (currentSsdp != null) {
+                currentSsdp.stop();
+            }
+            DlnaHttpServer currentDlna = dlnaHttpServer;
+            dlnaHttpServer = null;
+            if (currentDlna != null) {
+                currentDlna.stop();
+            }
         }
+
+        releaseMulticastLock();
         releasePowerLocks();
     }
 
@@ -180,26 +267,39 @@ public final class MediaServerService extends Service {
         mainHandler.postDelayed(debouncedNetworkRefresh, 1000L);
     }
 
+    private boolean hasRunningProtocol() {
+        boolean ftpUp = BuildConfig.ENABLE_FTP && ftpServer != null && ftpServer.isRunning();
+        boolean dlnaUp = BuildConfig.ENABLE_DLNA && dlnaHttpServer != null && dlnaHttpServer.isRunning();
+        return ftpUp || dlnaUp;
+    }
+
     private void refreshNetworkBindings() {
-        FtpServer current = ftpServer;
-        if (current == null || !current.isRunning()) {
+        if (!hasRunningProtocol()) {
             return;
         }
         lifecycleExecutor.execute(() -> {
-            if (ftpServer == null || !ftpServer.isRunning()) {
+            if (!hasRunningProtocol()) {
                 return;
             }
-            mdnsManager.refresh();
+            if (BuildConfig.ENABLE_FTP && activeFtpRunning && mdnsManager != null) {
+                mdnsManager.refresh();
+            }
+            if (BuildConfig.ENABLE_DLNA && activeDlnaRunning && ssdpServer != null) {
+                ssdpServer.refresh();
+            }
             List<NetworkUtils.LanInterface> interfaces = NetworkUtils.getActiveLanInterfaces();
             ServerState.update(new ServerState.Snapshot(
                     ServerState.Status.RUNNING,
-                    activePort,
+                    activeFtpRunning,
+                    activeFtpPort,
+                    activeDlnaRunning,
+                    activeDlnaPort,
                     activeServerName,
                     interfaces,
                     activeWarnings,
                     null
             ));
-            updateNotification(buildRunningSummary(interfaces, activePort));
+            updateNotification(buildRunningSummary(interfaces, activeFtpRunning, activeFtpPort, activeDlnaRunning, activeDlnaPort));
         });
     }
 
@@ -300,6 +400,32 @@ public final class MediaServerService extends Service {
         }
     }
 
+    private void acquireMulticastLock() {
+        WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wm == null) {
+            return;
+        }
+        if (multicastLock == null) {
+            multicastLock = wm.createMulticastLock("LanMediaServer:MulticastLock");
+            multicastLock.setReferenceCounted(false);
+        }
+        if (!multicastLock.isHeld()) {
+            try {
+                multicastLock.acquire();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void releaseMulticastLock() {
+        if (multicastLock != null && multicastLock.isHeld()) {
+            try {
+                multicastLock.release();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     private void startAsForeground(Notification notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
@@ -344,12 +470,28 @@ public final class MediaServerService extends Service {
         return builder.build();
     }
 
-    private String buildRunningSummary(List<NetworkUtils.LanInterface> interfaces, int port) {
+    private String buildRunningSummary(
+            List<NetworkUtils.LanInterface> interfaces,
+            boolean ftpUp,
+            int ftpPort,
+            boolean dlnaUp,
+            int dlnaPort
+    ) {
+        StringBuilder proto = new StringBuilder();
+        if (ftpUp) {
+            proto.append("FTP :").append(ftpPort);
+        }
+        if (dlnaUp) {
+            if (proto.length() > 0) {
+                proto.append(" \u2022 ");
+            }
+            proto.append("DLNA :").append(dlnaPort);
+        }
         if (interfaces == null || interfaces.isEmpty()) {
-            return "Running on port " + port + " (no LAN/hotspot IP)";
+            return proto + " (no LAN/hotspot IP)";
         }
         NetworkUtils.LanInterface primary = interfaces.get(0);
-        return primary.name + " \u2022 ftp://" + primary.ip + ":" + port;
+        return primary.name + " (" + primary.ip + ") \u2022 " + proto;
     }
 
     private void createNotificationChannel() {
@@ -370,14 +512,17 @@ public final class MediaServerService extends Service {
         if (ServerState.getLastState().status != ServerState.Status.ERROR) {
             ServerState.update(new ServerState.Snapshot(
                     ServerState.Status.STOPPED,
-                    activePort,
+                    false,
+                    activeFtpPort,
+                    false,
+                    activeDlnaPort,
                     activeServerName,
                     Collections.emptyList(),
                     Collections.emptyList(),
                     null
             ));
         }
-        if (mdnsManager != null) {
+        if (BuildConfig.ENABLE_FTP && mdnsManager != null) {
             mdnsManager.shutdown();
         }
         lifecycleExecutor.shutdownNow();

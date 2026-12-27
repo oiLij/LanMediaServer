@@ -14,9 +14,42 @@ android {
         versionName "0.1.0"
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "protocol"
+    productFlavors {
+        ftp {
+            dimension "protocol"
+            applicationIdSuffix ".ftp"
+            buildConfigField "boolean", "ENABLE_FTP", "true"
+            buildConfigField "boolean", "ENABLE_DLNA", "false"
+            resValue "string", "app_name", "LAN Media FTP"
+        }
+        dlna {
+            dimension "protocol"
+            applicationIdSuffix ".dlna"
+            buildConfigField "boolean", "ENABLE_FTP", "false"
+            buildConfigField "boolean", "ENABLE_DLNA", "true"
+            resValue "string", "app_name", "LAN Media DLNA"
+        }
+        full {
+            dimension "protocol"
+            buildConfigField "boolean", "ENABLE_FTP", "true"
+            buildConfigField "boolean", "ENABLE_DLNA", "true"
+            resValue "string", "app_name", "LAN Media Server"
+        }
+    }
+
     buildTypes {
-        release {
+        debug {
             minifyEnabled false
+            shrinkResources false
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

@@ -1,8 +1,5 @@
 package com.lanmedia.server;
 
-import android.content.Context;
-import android.net.wifi.WifiManager;
-
 import java.net.Inet4Address;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -18,28 +15,21 @@ public final class MdnsManager {
 
     private static final String SERVICE_TYPE = "_ftp._tcp.local.";
 
-    private final WifiManager wifiManager;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final List<JmDNS> instances = new ArrayList<>();
 
-    private WifiManager.MulticastLock multicastLock;
     private volatile boolean running = false;
     private volatile String currentName = ServerConfig.DEFAULT_SERVER_NAME;
     private volatile int currentPort = ServerConfig.DEFAULT_FTP_PORT;
 
-    public MdnsManager(Context context) {
-        this.wifiManager = (WifiManager) context.getApplicationContext()
-                .getSystemService(Context.WIFI_SERVICE);
+    public MdnsManager() {
     }
 
     public void start(String serverName, int port) {
         currentName = serverName;
         currentPort = port;
         running = true;
-        executor.execute(() -> {
-            acquireMulticastLock();
-            rebindAll();
-        });
+        executor.execute(this::rebindAll);
     }
 
     public void refresh() {
@@ -56,10 +46,7 @@ public final class MdnsManager {
 
     public void stop() {
         running = false;
-        executor.execute(() -> {
-            closeAllInstances();
-            releaseMulticastLock();
-        });
+        executor.execute(this::closeAllInstances);
     }
 
     public void shutdown() {
@@ -100,29 +87,5 @@ public final class MdnsManager {
         }
         instances.clear();
     }
-
-    private void acquireMulticastLock() {
-        if (wifiManager == null) {
-            return;
-        }
-        if (multicastLock == null) {
-            multicastLock = wifiManager.createMulticastLock("LanMediaServer:MdnsLock");
-            multicastLock.setReferenceCounted(false);
-        }
-        if (!multicastLock.isHeld()) {
-            try {
-                multicastLock.acquire();
-            } catch (Exception ignored) {
-            }
-        }
-    }
-
-    private void releaseMulticastLock() {
-        if (multicastLock != null && multicastLock.isHeld()) {
-            try {
-                multicastLock.release();
-            } catch (Exception ignored) {
-            }
-        }
-    }
 }
+

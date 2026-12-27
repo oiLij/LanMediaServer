@@ -21,7 +21,10 @@ public final class ServerState {
 
     public static final class Snapshot {
         public final Status status;
-        public final int port;
+        public final boolean ftpRunning;
+        public final int ftpPort;
+        public final boolean dlnaRunning;
+        public final int dlnaPort;
         public final String serverName;
         public final List<NetworkUtils.LanInterface> interfaces;
         public final List<String> warnings;
@@ -29,14 +32,20 @@ public final class ServerState {
 
         public Snapshot(
                 Status status,
-                int port,
+                boolean ftpRunning,
+                int ftpPort,
+                boolean dlnaRunning,
+                int dlnaPort,
                 String serverName,
                 List<NetworkUtils.LanInterface> interfaces,
                 List<String> warnings,
                 String errorMessage
         ) {
             this.status = status;
-            this.port = port;
+            this.ftpRunning = ftpRunning;
+            this.ftpPort = ftpPort;
+            this.dlnaRunning = dlnaRunning;
+            this.dlnaPort = dlnaPort;
             this.serverName = serverName == null ? ServerConfig.DEFAULT_SERVER_NAME : serverName;
             this.interfaces = interfaces == null
                     ? Collections.emptyList()
@@ -50,7 +59,10 @@ public final class ServerState {
 
     private static volatile Snapshot lastState = new Snapshot(
             Status.STOPPED,
+            false,
             ServerConfig.DEFAULT_FTP_PORT,
+            false,
+            ServerConfig.DEFAULT_DLNA_PORT,
             ServerConfig.DEFAULT_SERVER_NAME,
             Collections.emptyList(),
             Collections.emptyList(),

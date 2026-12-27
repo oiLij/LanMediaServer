@@ -8,15 +8,21 @@ import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 public final class ServerConfig {
     public static final int DEFAULT_FTP_PORT = 2121;
+    public static final int DEFAULT_DLNA_PORT = 8200;
     public static final int PASV_PORT_MIN = 2122;
     public static final int PASV_PORT_MAX = 2140;
     public static final String DEFAULT_SERVER_NAME = "LAN Media Server";
 
     private static final String PREFS_NAME = "lan_media_server_prefs";
     private static final String KEY_PORT = "ftp_port";
+    private static final String KEY_DLNA_PORT = "dlna_port";
+    private static final String KEY_FTP_ENABLED = "ftp_enabled";
+    private static final String KEY_DLNA_ENABLED = "dlna_enabled";
+    private static final String KEY_DLNA_UDN = "dlna_udn";
     private static final String KEY_SERVER_NAME = "server_name";
     private static final String KEY_FOLDERS = "shared_folders_json";
 
@@ -35,6 +41,42 @@ public final class ServerConfig {
     public void setFtpPort(int port) {
         int safePort = (port >= 1024 && port <= 65535) ? port : DEFAULT_FTP_PORT;
         prefs.edit().putInt(KEY_PORT, safePort).apply();
+    }
+
+    public int getDlnaPort() {
+        int port = prefs.getInt(KEY_DLNA_PORT, DEFAULT_DLNA_PORT);
+        return (port >= 1024 && port <= 65535) ? port : DEFAULT_DLNA_PORT;
+    }
+
+    public void setDlnaPort(int port) {
+        int safePort = (port >= 1024 && port <= 65535) ? port : DEFAULT_DLNA_PORT;
+        prefs.edit().putInt(KEY_DLNA_PORT, safePort).apply();
+    }
+
+    public boolean isFtpEnabled() {
+        return prefs.getBoolean(KEY_FTP_ENABLED, true);
+    }
+
+    public void setFtpEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_FTP_ENABLED, enabled).apply();
+    }
+
+    public boolean isDlnaEnabled() {
+        return prefs.getBoolean(KEY_DLNA_ENABLED, true);
+    }
+
+    public void setDlnaEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_DLNA_ENABLED, enabled).apply();
+    }
+
+    public synchronized String getDlnaUdn() {
+        String existing = prefs.getString(KEY_DLNA_UDN, null);
+        if (existing != null && existing.startsWith("uuid:") && existing.length() > 10) {
+            return existing;
+        }
+        String generated = "uuid:" + UUID.randomUUID().toString();
+        prefs.edit().putString(KEY_DLNA_UDN, generated).apply();
+        return generated;
     }
 
     public String getServerName() {

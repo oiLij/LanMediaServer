@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">LAN Media Server</string>
-    <string name="app_subtitle">FTP &amp; mDNS local sharing</string>
+    <string name="app_subtitle">FTP &amp; DLNA local media server</string>
+    <string name="subtitle_ftp">FTP &amp; mDNS local sharing</string>
+    <string name="subtitle_dlna">DLNA / UPnP local streaming</string>
+    <string name="subtitle_full">FTP &amp; DLNA local media server</string>
     <string name="notif_channel_name">LAN Media Server</string>
 
     <string name="status_stopped">STOPPED</string>
@@ -22,25 +24,36 @@
     <string name="action_select_folder">Select This Folder</string>
     <string name="action_open_settings">Open Settings</string>
 
+    <string name="label_protocol_ftp">FTP</string>
+    <string name="label_protocol_dlna">DLNA</string>
+
     <string name="title_server_settings">Server Settings</string>
     <string name="title_browse_folder">Browse Folder</string>
     <string name="cd_server_settings">Server settings</string>
     <string name="cd_copy_url">Copy URL</string>
 
-    <string name="hint_server_name">Server Name (mDNS)</string>
+    <string name="hint_server_name">Server Name (mDNS / DLNA)</string>
     <string name="hint_ftp_port">FTP Port (1024-65535)</string>
+    <string name="hint_dlna_port">DLNA Port (1024-65535)</string>
     <string name="hint_folder_path">Folder path</string>
     <string name="err_invalid_port">Enter a port between 1024 and 65535</string>
+    <string name="err_ports_collide">FTP and DLNA ports must be different</string>
+    <string name="err_no_protocol">Enable FTP or DLNA before starting</string>
     <string name="err_empty_path">Enter a folder path</string>
 
     <string name="section_shared_folders">Shared Folders</string>
     <string name="section_permissions">Permissions</string>
     <string name="folder_count_format">%1$d</string>
 
-    <string name="mdns_label_format">mDNS: %1$s (_ftp._tcp)</string>
-    <string name="endpoint_format">ftp://%1$s:%2$d</string>
-    <string name="msg_server_idle">Server is stopped. Start to publish FTP and mDNS.</string>
-    <string name="msg_no_lan_ip">Running on port %1$d (no active LAN/hotspot IPv4 found)</string>
+    <string name="discovery_ftp_format">mDNS: %1$s (_ftp._tcp)</string>
+    <string name="discovery_dlna_format">SSDP/UPnP: %1$s (MediaServer:1)</string>
+    <string name="discovery_full_format">mDNS &amp; SSDP: %1$s</string>
+    <string name="endpoint_ftp_format">ftp://%1$s:%2$d</string>
+    <string name="endpoint_dlna_format">http://%1$s:%2$d/device.xml</string>
+    <string name="msg_server_idle_ftp">Server is stopped. Start to publish FTP and mDNS.</string>
+    <string name="msg_server_idle_dlna">Server is stopped. Start to publish DLNA and SSDP.</string>
+    <string name="msg_server_idle_full">Server is stopped. Start to publish enabled protocols.</string>
+    <string name="msg_no_lan_ip_ports">Running (%1$s) — no active LAN/hotspot IPv4 found</string>
     <string name="msg_copied">Copied %1$s</string>
     <string name="msg_no_folders">No folders added yet. Use Browse, Picker, or Path above.</string>
     <string name="msg_folder_inaccessible">Folder not found or inaccessible</string>

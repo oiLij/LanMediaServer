@@ -24,7 +24,7 @@
     </com.google.android.material.textfield.TextInputLayout>
 
     <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/portInputLayout"
+        android:id="@+id/ftpPortInputLayout"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -32,7 +32,25 @@
         android:hint="@string/hint_ftp_port">
 
         <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/portInput"
+            android:id="@+id/ftpPortInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:focusable="true"
+            android:fontFamily="monospace"
+            android:inputType="number"
+            android:maxLines="1" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/dlnaPortInputLayout"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:hint="@string/hint_dlna_port">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/dlnaPortInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:focusable="true"

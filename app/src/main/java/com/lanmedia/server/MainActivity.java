@@ -36,6 +36,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -44,14 +45,20 @@ import java.util.List;
 
 public final class MainActivity extends AppCompatActivity implements ServerState.Listener {
 
+    private static final boolean IS_FULL_FLAVOR = BuildConfig.ENABLE_FTP && BuildConfig.ENABLE_DLNA;
+
     private ServerConfig config;
 
+    private TextView appSubtitleText;
     private MaterialButton settingsButton;
     private LinearLayout statusPill;
     private View statusDot;
     private TextView statusBadge;
     private TextView portBadge;
     private TextView mdnsLabel;
+    private LinearLayout protocolTogglesContainer;
+    private MaterialSwitch ftpSwitch;
+    private MaterialSwitch dlnaSwitch;
     private TextView idleMessageText;
     private LinearLayout endpointsContainer;
     private LinearLayout alertsBanner;
@@ -66,6 +73,8 @@ public final class MainActivity extends AppCompatActivity implements ServerState
     private TextView folderCountText;
     private MaterialCardView emptyFoldersCard;
     private LinearLayout foldersContainer;
+
+    private boolean updatingSwitches = false;
 
     private final ActivityResultLauncher<String> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> updatePermissionCard());
@@ -93,12 +102,16 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
         config = new ServerConfig(this);
 
+        appSubtitleText = findViewById(R.id.appSubtitleText);
         settingsButton = findViewById(R.id.settingsButton);
         statusPill = findViewById(R.id.statusPill);
         statusDot = findViewById(R.id.statusDot);
         statusBadge = findViewById(R.id.statusBadge);
         portBadge = findViewById(R.id.portBadge);
         mdnsLabel = findViewById(R.id.mdnsLabel);
+        protocolTogglesContainer = findViewById(R.id.protocolTogglesContainer);
+        ftpSwitch = findViewById(R.id.ftpSwitch);
+        dlnaSwitch = findViewById(R.id.dlnaSwitch);
         idleMessageText = findViewById(R.id.idleMessageText);
         endpointsContainer = findViewById(R.id.endpointsContainer);
         alertsBanner = findViewById(R.id.alertsBanner);
@@ -113,6 +126,31 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         folderCountText = findViewById(R.id.folderCountText);
         emptyFoldersCard = findViewById(R.id.emptyFoldersCard);
         foldersContainer = findViewById(R.id.foldersContainer);
+
+        if (IS_FULL_FLAVOR) {
+            appSubtitleText.setText(R.string.subtitle_full);
+            protocolTogglesContainer.setVisibility(View.VISIBLE);
+            ftpSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (updatingSwitches) {
+                    return;
+                }
+                config.setFtpEnabled(isChecked);
+                renderState(ServerState.getLastState());
+            });
+            dlnaSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (updatingSwitches) {
+                    return;
+                }
+                config.setDlnaEnabled(isChecked);
+                renderState(ServerState.getLastState());
+            });
+        } else if (BuildConfig.ENABLE_FTP) {
+            appSubtitleText.setText(R.string.subtitle_ftp);
+            protocolTogglesContainer.setVisibility(View.GONE);
+        } else {
+            appSubtitleText.setText(R.string.subtitle_dlna);
+            protocolTogglesContainer.setVisibility(View.GONE);
+        }
 
         settingsButton.setOnClickListener(v -> showServerSettingsDialog());
         toggleButton.setOnClickListener(v -> onToggleServer());
@@ -156,6 +194,13 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             Intent stopIntent = new Intent(this, MediaServerService.class)
                     .setAction(MediaServerService.ACTION_STOP);
             startService(stopIntent);
+            return;
+        }
+
+        boolean wantFtp = BuildConfig.ENABLE_FTP && config.isFtpEnabled();
+        boolean wantDlna = BuildConfig.ENABLE_DLNA && config.isDlnaEnabled();
+        if (!wantFtp && !wantDlna) {
+            Toast.makeText(this, R.string.err_no_protocol, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -208,9 +253,35 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         statusBadge.setTextColor(textColor);
 
         String displayName = isActive ? state.serverName : config.getServerName();
-        int displayPort = isActive ? state.port : config.getFtpPort();
-        portBadge.setText(":" + displayPort);
-        mdnsLabel.setText(getString(R.string.mdns_label_format, displayName));
+        boolean showFtp = isActive ? state.ftpRunning : (BuildConfig.ENABLE_FTP && config.isFtpEnabled());
+        boolean showDlna = isActive ? state.dlnaRunning : (BuildConfig.ENABLE_DLNA && config.isDlnaEnabled());
+        int ftpPort = isActive ? state.ftpPort : config.getFtpPort();
+        int dlnaPort = isActive ? state.dlnaPort : config.getDlnaPort();
+
+        portBadge.setText(formatPortSummary(showFtp, ftpPort, showDlna, dlnaPort));
+        if (IS_FULL_FLAVOR) {
+            if (showFtp && showDlna) {
+                mdnsLabel.setText(getString(R.string.discovery_full_format, displayName));
+            } else if (showFtp) {
+                mdnsLabel.setText(getString(R.string.discovery_ftp_format, displayName));
+            } else if (showDlna) {
+                mdnsLabel.setText(getString(R.string.discovery_dlna_format, displayName));
+            } else {
+                mdnsLabel.setText(R.string.err_no_protocol);
+            }
+
+            updatingSwitches = true;
+            ftpSwitch.setChecked(config.isFtpEnabled());
+            dlnaSwitch.setChecked(config.isDlnaEnabled());
+            updatingSwitches = false;
+            ftpSwitch.setEnabled(!isActive);
+            dlnaSwitch.setEnabled(!isActive);
+            protocolTogglesContainer.setAlpha(isActive ? 0.55f : 1f);
+        } else if (BuildConfig.ENABLE_FTP) {
+            mdnsLabel.setText(getString(R.string.discovery_ftp_format, displayName));
+        } else {
+            mdnsLabel.setText(getString(R.string.discovery_dlna_format, displayName));
+        }
 
         settingsButton.setEnabled(!isActive);
         settingsButton.setAlpha(isActive ? 0.4f : 1f);
@@ -237,18 +308,48 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         renderAlerts(state);
     }
 
+    private String formatPortSummary(boolean showFtp, int ftpPort, boolean showDlna, int dlnaPort) {
+        StringBuilder sb = new StringBuilder();
+        if (showFtp) {
+            sb.append(':').append(ftpPort);
+        }
+        if (showDlna) {
+            if (sb.length() > 0) {
+                sb.append(" \u2022 ");
+            }
+            sb.append(':').append(dlnaPort);
+        }
+        return sb.toString();
+    }
+
     private void renderEndpoints(ServerState.Snapshot state, boolean isRunning) {
         endpointsContainer.removeAllViews();
         if (!isRunning) {
             endpointsContainer.setVisibility(View.GONE);
-            idleMessageText.setText(R.string.msg_server_idle);
+            if (IS_FULL_FLAVOR) {
+                idleMessageText.setText(R.string.msg_server_idle_full);
+            } else if (BuildConfig.ENABLE_FTP) {
+                idleMessageText.setText(R.string.msg_server_idle_ftp);
+            } else {
+                idleMessageText.setText(R.string.msg_server_idle_dlna);
+            }
             idleMessageText.setVisibility(View.VISIBLE);
             return;
         }
 
         if (state.interfaces.isEmpty()) {
             endpointsContainer.setVisibility(View.GONE);
-            idleMessageText.setText(getString(R.string.msg_no_lan_ip, state.port));
+            StringBuilder proto = new StringBuilder();
+            if (state.ftpRunning) {
+                proto.append("FTP :").append(state.ftpPort);
+            }
+            if (state.dlnaRunning) {
+                if (proto.length() > 0) {
+                    proto.append(", ");
+                }
+                proto.append("DLNA :").append(state.dlnaPort);
+            }
+            idleMessageText.setText(getString(R.string.msg_no_lan_ip_ports, proto.toString()));
             idleMessageText.setVisibility(View.VISIBLE);
             return;
         }
@@ -257,21 +358,33 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         endpointsContainer.setVisibility(View.VISIBLE);
         LayoutInflater inflater = LayoutInflater.from(this);
         for (NetworkUtils.LanInterface iface : state.interfaces) {
-            String url = getString(R.string.endpoint_format, iface.ip, state.port);
-            View row = inflater.inflate(R.layout.item_endpoint, endpointsContainer, false);
-            TextView ifaceBadge = row.findViewById(R.id.ifaceBadge);
-            TextView endpointUrl = row.findViewById(R.id.endpointUrl);
-            ifaceBadge.setText(iface.name);
-            endpointUrl.setText(url);
-            row.setOnClickListener(v -> copyEndpoint(url));
-            endpointsContainer.addView(row);
+            if (state.ftpRunning) {
+                String url = getString(R.string.endpoint_ftp_format, iface.ip, state.ftpPort);
+                String badge = IS_FULL_FLAVOR ? (iface.name + " \u2022 FTP") : iface.name;
+                addEndpointRow(inflater, badge, url, "FTP URL");
+            }
+            if (state.dlnaRunning) {
+                String url = getString(R.string.endpoint_dlna_format, iface.ip, state.dlnaPort);
+                String badge = IS_FULL_FLAVOR ? (iface.name + " \u2022 DLNA") : iface.name;
+                addEndpointRow(inflater, badge, url, "DLNA URL");
+            }
         }
     }
 
-    private void copyEndpoint(String url) {
+    private void addEndpointRow(LayoutInflater inflater, String badgeText, String url, String clipLabel) {
+        View row = inflater.inflate(R.layout.item_endpoint, endpointsContainer, false);
+        TextView ifaceBadge = row.findViewById(R.id.ifaceBadge);
+        TextView endpointUrl = row.findViewById(R.id.endpointUrl);
+        ifaceBadge.setText(badgeText);
+        endpointUrl.setText(url);
+        row.setOnClickListener(v -> copyEndpoint(clipLabel, url));
+        endpointsContainer.addView(row);
+    }
+
+    private void copyEndpoint(String label, String url) {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText("FTP URL", url));
+            cm.setPrimaryClip(ClipData.newPlainText(label, url));
             Toast.makeText(this, getString(R.string.msg_copied, url), Toast.LENGTH_SHORT).show();
         }
     }
@@ -415,11 +528,25 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_server_settings, null);
         TextInputEditText nameInput = view.findViewById(R.id.serverNameInput);
-        TextInputLayout portLayout = view.findViewById(R.id.portInputLayout);
-        TextInputEditText portInput = view.findViewById(R.id.portInput);
+        TextInputLayout ftpPortLayout = view.findViewById(R.id.ftpPortInputLayout);
+        TextInputEditText ftpPortInput = view.findViewById(R.id.ftpPortInput);
+        TextInputLayout dlnaPortLayout = view.findViewById(R.id.dlnaPortInputLayout);
+        TextInputEditText dlnaPortInput = view.findViewById(R.id.dlnaPortInput);
 
         nameInput.setText(config.getServerName());
-        portInput.setText(String.valueOf(config.getFtpPort()));
+        if (BuildConfig.ENABLE_FTP) {
+            ftpPortLayout.setVisibility(View.VISIBLE);
+            ftpPortInput.setText(String.valueOf(config.getFtpPort()));
+        } else {
+            ftpPortLayout.setVisibility(View.GONE);
+        }
+
+        if (BuildConfig.ENABLE_DLNA) {
+            dlnaPortLayout.setVisibility(View.VISIBLE);
+            dlnaPortInput.setText(String.valueOf(config.getDlnaPort()));
+        } else {
+            dlnaPortLayout.setVisibility(View.GONE);
+        }
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.title_server_settings)
@@ -430,27 +557,64 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String name = nameInput.getText() != null ? nameInput.getText().toString().trim() : "";
-            String portStr = portInput.getText() != null ? portInput.getText().toString().trim() : "";
 
-            int port;
-            try {
-                port = Integer.parseInt(portStr);
-            } catch (NumberFormatException e) {
-                portLayout.setError(getString(R.string.err_invalid_port));
+            int ftpPort = config.getFtpPort();
+            int dlnaPort = config.getDlnaPort();
+            boolean valid = true;
+
+            if (BuildConfig.ENABLE_FTP) {
+                String ftpStr = ftpPortInput.getText() != null ? ftpPortInput.getText().toString().trim() : "";
+                Integer parsedFtp = parseValidPort(ftpStr);
+                if (parsedFtp == null) {
+                    ftpPortLayout.setError(getString(R.string.err_invalid_port));
+                    valid = false;
+                } else {
+                    ftpPortLayout.setError(null);
+                    ftpPort = parsedFtp;
+                }
+            }
+
+            if (BuildConfig.ENABLE_DLNA) {
+                String dlnaStr = dlnaPortInput.getText() != null ? dlnaPortInput.getText().toString().trim() : "";
+                Integer parsedDlna = parseValidPort(dlnaStr);
+                if (parsedDlna == null) {
+                    dlnaPortLayout.setError(getString(R.string.err_invalid_port));
+                    valid = false;
+                } else {
+                    dlnaPortLayout.setError(null);
+                    dlnaPort = parsedDlna;
+                }
+            }
+
+            if (!valid) {
                 return;
             }
-            if (port < 1024 || port > 65535) {
-                portLayout.setError(getString(R.string.err_invalid_port));
+
+            if (BuildConfig.ENABLE_FTP && BuildConfig.ENABLE_DLNA && ftpPort == dlnaPort) {
+                dlnaPortLayout.setError(getString(R.string.err_ports_collide));
                 return;
             }
 
-            portLayout.setError(null);
             config.setServerName(name.isEmpty() ? ServerConfig.DEFAULT_SERVER_NAME : name);
-            config.setFtpPort(port);
+            if (BuildConfig.ENABLE_FTP) {
+                config.setFtpPort(ftpPort);
+            }
+            if (BuildConfig.ENABLE_DLNA) {
+                config.setDlnaPort(dlnaPort);
+            }
             renderState(ServerState.getLastState());
             dialog.dismiss();
         }));
         dialog.show();
+    }
+
+    private static Integer parseValidPort(String raw) {
+        try {
+            int port = Integer.parseInt(raw);
+            return (port >= 1024 && port <= 65535) ? port : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private String resolveTreeUriToPath(Uri treeUri) {
