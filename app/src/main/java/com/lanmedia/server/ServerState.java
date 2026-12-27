@@ -23,7 +23,7 @@ public final class ServerState {
         public final Status status;
         public final int port;
         public final String serverName;
-        public final List<String> addresses;
+        public final List<NetworkUtils.LanInterface> interfaces;
         public final List<String> warnings;
         public final String errorMessage;
 
@@ -31,16 +31,16 @@ public final class ServerState {
                 Status status,
                 int port,
                 String serverName,
-                List<String> addresses,
+                List<NetworkUtils.LanInterface> interfaces,
                 List<String> warnings,
                 String errorMessage
         ) {
             this.status = status;
             this.port = port;
             this.serverName = serverName == null ? ServerConfig.DEFAULT_SERVER_NAME : serverName;
-            this.addresses = addresses == null
+            this.interfaces = interfaces == null
                     ? Collections.emptyList()
-                    : Collections.unmodifiableList(new ArrayList<>(addresses));
+                    : Collections.unmodifiableList(new ArrayList<>(interfaces));
             this.warnings = warnings == null
                     ? Collections.emptyList()
                     : Collections.unmodifiableList(new ArrayList<>(warnings));

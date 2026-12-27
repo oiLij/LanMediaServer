@@ -8,11 +8,25 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class VirtualFileSystem {
+
+    public static final class MountPreview {
+        public final String displayName;
+        public final String path;
+        public final boolean accessible;
+
+        public MountPreview(String displayName, String path, boolean accessible) {
+            this.displayName = displayName;
+            this.path = path;
+            this.accessible = accessible;
+        }
+    }
 
     public static final class Entry {
         public final String displayName;
@@ -58,16 +72,42 @@ public final class VirtualFileSystem {
             }
             try {
                 File canonicalDir = dir.getCanonicalFile();
-                String baseName = canonicalDir.getName();
-                if (baseName == null || baseName.trim().isEmpty()) {
-                    baseName = "Storage";
-                }
-                String uniqueName = uniqueDisplayName(baseName);
+                String baseName = resolveBaseName(canonicalDir);
+                String uniqueName = uniqueDisplayName(mounts.keySet(), baseName);
                 mounts.put(uniqueName, canonicalDir);
             } catch (IOException e) {
                 warnings.add("Skipped invalid folder path: " + rawPath);
             }
         }
+    }
+
+    public static List<MountPreview> previewMounts(List<String> configuredPaths) {
+        if (configuredPaths == null || configuredPaths.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<MountPreview> previews = new ArrayList<>();
+        Set<String> usedNames = new HashSet<>();
+        for (String rawPath : configuredPaths) {
+            if (rawPath == null || rawPath.trim().isEmpty()) {
+                continue;
+            }
+            String trimmed = rawPath.trim();
+            File dir = new File(trimmed);
+            boolean accessible = dir.exists() && dir.isDirectory() && dir.canRead();
+            File effective = dir;
+            if (accessible) {
+                try {
+                    effective = dir.getCanonicalFile();
+                } catch (IOException e) {
+                    accessible = false;
+                }
+            }
+            String baseName = resolveBaseName(effective);
+            String displayName = uniqueDisplayName(usedNames, baseName);
+            usedNames.add(displayName);
+            previews.add(new MountPreview(displayName, trimmed, accessible));
+        }
+        return previews;
     }
 
     public List<String> getWarnings() {
@@ -194,12 +234,20 @@ public final class VirtualFileSystem {
         return children;
     }
 
-    private String uniqueDisplayName(String baseName) {
-        if (!mounts.containsKey(baseName)) {
+    private static String resolveBaseName(File dir) {
+        String baseName = dir.getName();
+        if (baseName == null || baseName.trim().isEmpty()) {
+            return "Storage";
+        }
+        return baseName;
+    }
+
+    private static String uniqueDisplayName(Set<String> usedNames, String baseName) {
+        if (!usedNames.contains(baseName)) {
             return baseName;
         }
         int suffix = 2;
-        while (mounts.containsKey(baseName + " (" + suffix + ")")) {
+        while (usedNames.contains(baseName + " (" + suffix + ")")) {
             suffix++;
         }
         return baseName + " (" + suffix + ")";

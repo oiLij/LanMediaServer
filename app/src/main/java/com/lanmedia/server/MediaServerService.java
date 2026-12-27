@@ -116,16 +116,16 @@ public final class MediaServerService extends Service {
             registerNetworkObservers();
             mdnsManager.start(serverName, port);
 
-            List<String> ips = NetworkUtils.getActiveLanIpStrings();
+            List<NetworkUtils.LanInterface> interfaces = NetworkUtils.getActiveLanInterfaces();
             ServerState.update(new ServerState.Snapshot(
                     ServerState.Status.RUNNING,
                     port,
                     serverName,
-                    ips,
+                    interfaces,
                     activeWarnings,
                     null
             ));
-            updateNotification(buildRunningSummary(ips, port));
+            updateNotification(buildRunningSummary(interfaces, port));
         } catch (Exception e) {
             stopActiveComponents();
             String msg = (e.getMessage() != null && !e.getMessage().isEmpty())
@@ -190,16 +190,16 @@ public final class MediaServerService extends Service {
                 return;
             }
             mdnsManager.refresh();
-            List<String> ips = NetworkUtils.getActiveLanIpStrings();
+            List<NetworkUtils.LanInterface> interfaces = NetworkUtils.getActiveLanInterfaces();
             ServerState.update(new ServerState.Snapshot(
                     ServerState.Status.RUNNING,
                     activePort,
                     activeServerName,
-                    ips,
+                    interfaces,
                     activeWarnings,
                     null
             ));
-            updateNotification(buildRunningSummary(ips, activePort));
+            updateNotification(buildRunningSummary(interfaces, activePort));
         });
     }
 
@@ -344,11 +344,12 @@ public final class MediaServerService extends Service {
         return builder.build();
     }
 
-    private String buildRunningSummary(List<String> ips, int port) {
-        if (ips == null || ips.isEmpty()) {
+    private String buildRunningSummary(List<NetworkUtils.LanInterface> interfaces, int port) {
+        if (interfaces == null || interfaces.isEmpty()) {
             return "Running on port " + port + " (no LAN/hotspot IP)";
         }
-        return "ftp://" + ips.get(0) + ":" + port;
+        NetworkUtils.LanInterface primary = interfaces.get(0);
+        return primary.name + " \u2022 ftp://" + primary.ip + ":" + port;
     }
 
     private void createNotificationChannel() {

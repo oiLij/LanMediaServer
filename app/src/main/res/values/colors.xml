@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="status_running">#2E7D32</color>
+    <color name="status_running_bg">#E8F5E9</color>
+    <color name="status_starting">#ED6C02</color>
+    <color name="status_starting_bg">#FFF3E0</color>
+    <color name="status_stopped">#5F6368</color>
+    <color name="status_stopped_bg">#ECEFF1</color>
+    <color name="status_error">#B3261E</color>
+    <color name="status_error_bg">#F9DEDC</color>
+</resources>
