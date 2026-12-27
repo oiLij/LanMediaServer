@@ -151,8 +151,16 @@ public final class MediaServerService extends Service {
 
             if (BuildConfig.ENABLE_DLNA && enableDlna) {
                 String udn = config.getDlnaUdn();
-                DlnaCatalog catalog = new DlnaCatalog(vfs);
-                DlnaHttpServer http = new DlnaHttpServer(dlnaPort, serverName, udn, catalog);
+                DlnaHttpServer http = new DlnaHttpServer(
+                        dlnaPort,
+                        serverName,
+                        udn,
+                        vfs,
+                        config.isDlnaShowVideos(),
+                        config.isDlnaShowMusic(),
+                        config.isDlnaShowPictures(),
+                        config.isDlnaShowFolders()
+                );
                 http.start();
                 dlnaHttpServer = http;
 

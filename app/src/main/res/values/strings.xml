@@ -15,7 +15,6 @@
     <string name="action_stop_server">Stop Server</string>
     <string name="action_stop">Stop</string>
     <string name="action_browse">Browse</string>
-    <string name="action_picker">Picker</string>
     <string name="action_path">Path</string>
     <string name="action_add_path">Add Path</string>
     <string name="action_save">Save</string>
@@ -26,6 +25,11 @@
 
     <string name="label_protocol_ftp">FTP</string>
     <string name="label_protocol_dlna">DLNA</string>
+    <string name="label_dlna_content">DLNA Content</string>
+    <string name="label_dlna_videos">Videos</string>
+    <string name="label_dlna_music">Music</string>
+    <string name="label_dlna_pictures">Pictures</string>
+    <string name="label_dlna_folders">Folders</string>
 
     <string name="title_server_settings">Server Settings</string>
     <string name="title_browse_folder">Browse Folder</string>
@@ -39,6 +43,7 @@
     <string name="err_invalid_port">Enter a port between 1024 and 65535</string>
     <string name="err_ports_collide">FTP and DLNA ports must be different</string>
     <string name="err_no_protocol">Enable FTP or DLNA before starting</string>
+    <string name="err_dlna_no_category">Select at least one DLNA content category</string>
     <string name="err_empty_path">Enter a folder path</string>
 
     <string name="section_shared_folders">Shared Folders</string>
@@ -55,10 +60,8 @@
     <string name="msg_server_idle_full">Server is stopped. Start to publish enabled protocols.</string>
     <string name="msg_no_lan_ip_ports">Running (%1$s) — no active LAN/hotspot IPv4 found</string>
     <string name="msg_copied">Copied %1$s</string>
-    <string name="msg_no_folders">No folders added yet. Use Browse, Picker, or Path above.</string>
+    <string name="msg_no_folders">No folders added yet. Use Browse or Path above.</string>
     <string name="msg_folder_inaccessible">Folder not found or inaccessible</string>
-    <string name="msg_tree_uri_fallback">Could not resolve folder path automatically. Enter path manually.</string>
-    <string name="msg_picker_unavailable">System folder picker unavailable. Opening in-app browser.</string>
     <string name="msg_permissions_hint">Grant these once for reliable storage access and background uptime.</string>
     <string name="msg_browse_needs_storage">All Files Access is required to browse device folders in-app.</string>
     <string name="msg_browser_empty">No subfolders here.</string>

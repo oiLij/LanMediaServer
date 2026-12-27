@@ -155,6 +155,19 @@ public final class DlnaHttpServer {
     private ExecutorService acceptExecutor;
     private ExecutorService clientExecutor;
 
+    public DlnaHttpServer(
+            int port,
+            String serverName,
+            String udn,
+            VirtualFileSystem vfs,
+            boolean showVideos,
+            boolean showMusic,
+            boolean showPictures,
+            boolean showFolders
+    ) {
+        this(port, serverName, udn, new DlnaCatalog(vfs, showVideos, showMusic, showPictures, showFolders));
+    }
+
     public DlnaHttpServer(int port, String serverName, String udn, DlnaCatalog catalog) {
         this.port = port;
         this.serverName = (serverName == null || serverName.trim().isEmpty())

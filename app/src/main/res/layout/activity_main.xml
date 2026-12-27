@@ -361,27 +361,6 @@
                 app:iconSize="16dp" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/pickFolderButton"
-                style="?attr/materialButtonOutlinedStyle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="3dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:focusable="true"
-                android:insetLeft="0dp"
-                android:insetRight="0dp"
-                android:maxLines="1"
-                android:paddingHorizontal="8dp"
-                android:text="@string/action_picker"
-                android:textSize="13sp"
-                app:cornerRadius="12dp"
-                app:icon="@drawable/ic_folder_open"
-                app:iconGravity="textStart"
-                app:iconPadding="4dp"
-                app:iconSize="16dp" />
-
-            <com.google.android.material.button.MaterialButton
                 android:id="@+id/manualPathButton"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"

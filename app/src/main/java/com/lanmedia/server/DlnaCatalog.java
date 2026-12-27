@@ -25,6 +25,20 @@ public final class DlnaCatalog {
     public static final String CAT_IMAGE_ID = "cat:image";
     public static final String CAT_FOLDERS_ID = "cat:folders";
 
+    public static final String CAT_VIDEO_ALL_ID = "cat:video:all";
+    public static final String CAT_VIDEO_RECENT_ID = "cat:video:recent";
+    public static final String CAT_VIDEO_FOLDERS_ID = "cat:video:folders";
+    public static final String CAT_AUDIO_ALL_ID = "cat:audio:all";
+    public static final String CAT_AUDIO_RECENT_ID = "cat:audio:recent";
+    public static final String CAT_AUDIO_FOLDERS_ID = "cat:audio:folders";
+    public static final String CAT_IMAGE_ALL_ID = "cat:image:all";
+    public static final String CAT_IMAGE_RECENT_ID = "cat:image:recent";
+    public static final String CAT_IMAGE_FOLDERS_ID = "cat:image:folders";
+
+    public static final String FDIR_VIDEO_PREFIX = "fdir:video:";
+    public static final String FDIR_AUDIO_PREFIX = "fdir:audio:";
+    public static final String FDIR_IMAGE_PREFIX = "fdir:image:";
+
     public static final String MOUNT_PREFIX = "mount:";
     public static final String MOUNT_ALL_PREFIX = "mount-all:";
     public static final String MOUNT_VIDEO_PREFIX = "mount-video:";
@@ -32,6 +46,7 @@ public final class DlnaCatalog {
     public static final String MOUNT_IMAGE_PREFIX = "mount-image:";
 
     private static final int MAX_WALK_DEPTH = 12;
+    private static final int RECENT_LIMIT = 50;
 
     public static final String CLASS_CONTAINER = "object.container.storageFolder";
     public static final String CLASS_VIDEO = "object.item.videoItem";
@@ -53,6 +68,80 @@ public final class DlnaCatalog {
         String pb = (b.virtualPath == null) ? "" : b.virtualPath;
         return pa.compareTo(pb);
     };
+
+    private static final Comparator<CatalogItem> BY_RECENT_COMPARATOR = (a, b) -> {
+        long ma = (a.entry != null) ? a.entry.lastModified : 0L;
+        long mb = (b.entry != null) ? b.entry.lastModified : 0L;
+        int cmp = Long.compare(mb, ma);
+        if (cmp != 0) {
+            return cmp;
+        }
+        return BY_TITLE_COMPARATOR.compare(a, b);
+    };
+
+    private static final class MediaCategory {
+        final String type;
+        final String catId;
+        final String allId;
+        final String recentId;
+        final String foldersId;
+        final String fdirPrefix;
+        final String targetClass;
+        final String categoryTitle;
+        final String allTitle;
+
+        MediaCategory(
+                String type,
+                String catId,
+                String allId,
+                String recentId,
+                String foldersId,
+                String fdirPrefix,
+                String targetClass,
+                String categoryTitle,
+                String allTitle
+        ) {
+            this.type = type;
+            this.catId = catId;
+            this.allId = allId;
+            this.recentId = recentId;
+            this.foldersId = foldersId;
+            this.fdirPrefix = fdirPrefix;
+            this.targetClass = targetClass;
+            this.categoryTitle = categoryTitle;
+            this.allTitle = allTitle;
+        }
+    }
+
+    private static final class CategoryIndex {
+        final List<CatalogItem> allItems;
+        final List<CatalogItem> recentItems;
+        final Set<String> folderPathsWithMedia;
+
+        CategoryIndex(
+                List<CatalogItem> allItems,
+                List<CatalogItem> recentItems,
+                Set<String> folderPathsWithMedia
+        ) {
+            this.allItems = allItems;
+            this.recentItems = recentItems;
+            this.folderPathsWithMedia = folderPathsWithMedia;
+        }
+    }
+
+    private static final MediaCategory CAT_VIDEO = new MediaCategory(
+            "video", CAT_VIDEO_ID, CAT_VIDEO_ALL_ID, CAT_VIDEO_RECENT_ID, CAT_VIDEO_FOLDERS_ID,
+            FDIR_VIDEO_PREFIX, CLASS_VIDEO, "Videos", "All Videos"
+    );
+    private static final MediaCategory CAT_AUDIO = new MediaCategory(
+            "audio", CAT_AUDIO_ID, CAT_AUDIO_ALL_ID, CAT_AUDIO_RECENT_ID, CAT_AUDIO_FOLDERS_ID,
+            FDIR_AUDIO_PREFIX, CLASS_AUDIO, "Music", "All Music"
+    );
+    private static final MediaCategory CAT_IMAGE = new MediaCategory(
+            "image", CAT_IMAGE_ID, CAT_IMAGE_ALL_ID, CAT_IMAGE_RECENT_ID, CAT_IMAGE_FOLDERS_ID,
+            FDIR_IMAGE_PREFIX, CLASS_IMAGE, "Pictures", "All Pictures"
+    );
+    private static final MediaCategory[] MEDIA_CATEGORIES = {CAT_VIDEO, CAT_AUDIO, CAT_IMAGE};
 
     private static final Map<String, MediaSpec> EXTENSION_MAP = new HashMap<>();
     private static final List<String> SUPPORTED_MIME_TYPES;
@@ -161,10 +250,29 @@ public final class DlnaCatalog {
     }
 
     private final VirtualFileSystem vfs;
+    private final boolean showVideos;
+    private final boolean showMusic;
+    private final boolean showPictures;
+    private final boolean showFolders;
     private final Map<String, List<CatalogItem>> containerCache = new ConcurrentHashMap<>();
+    private final Map<String, CategoryIndex> categoryIndexCache = new ConcurrentHashMap<>();
 
     public DlnaCatalog(VirtualFileSystem vfs) {
+        this(vfs, true, true, true, true);
+    }
+
+    public DlnaCatalog(
+            VirtualFileSystem vfs,
+            boolean showVideos,
+            boolean showMusic,
+            boolean showPictures,
+            boolean showFolders
+    ) {
         this.vfs = vfs;
+        this.showVideos = showVideos;
+        this.showMusic = showMusic;
+        this.showPictures = showPictures;
+        this.showFolders = showFolders;
     }
 
     public static List<String> getSupportedMimeTypes() {
@@ -201,19 +309,41 @@ public final class DlnaCatalog {
         if (objectId == null || objectId.isEmpty() || ROOT_ID.equals(objectId)) {
             return buildRootItem(rootTitle);
         }
-        if (CAT_VIDEO_ID.equals(objectId)) {
-            return makeVirtualContainer(CAT_VIDEO_ID, ROOT_ID, "Videos", "/", null);
-        }
-        if (CAT_AUDIO_ID.equals(objectId)) {
-            return makeVirtualContainer(CAT_AUDIO_ID, ROOT_ID, "Music", "/", null);
-        }
-        if (CAT_IMAGE_ID.equals(objectId)) {
-            return makeVirtualContainer(CAT_IMAGE_ID, ROOT_ID, "Pictures", "/", null);
+        for (MediaCategory cat : MEDIA_CATEGORIES) {
+            if (cat.catId.equals(objectId)) {
+                return isCategoryEnabled(cat)
+                        ? makeVirtualContainer(cat.catId, ROOT_ID, cat.categoryTitle, "/", null)
+                        : null;
+            }
+            if (cat.allId.equals(objectId)) {
+                return isCategoryEnabled(cat)
+                        ? makeVirtualContainer(cat.allId, cat.catId, cat.allTitle, "/", null)
+                        : null;
+            }
+            if (cat.recentId.equals(objectId)) {
+                return isCategoryEnabled(cat)
+                        ? makeVirtualContainer(cat.recentId, cat.catId, "Recently Added", "/", null)
+                        : null;
+            }
+            if (cat.foldersId.equals(objectId)) {
+                return isCategoryEnabled(cat)
+                        ? makeVirtualContainer(cat.foldersId, cat.catId, "Folders", "/", null)
+                        : null;
+            }
+            if (objectId.startsWith(cat.fdirPrefix)) {
+                if (!isCategoryEnabled(cat)) {
+                    return null;
+                }
+                return resolveFilteredDir(cat, objectId.substring(cat.fdirPrefix.length()));
+            }
         }
         if (CAT_FOLDERS_ID.equals(objectId)) {
-            return makeVirtualContainer(CAT_FOLDERS_ID, ROOT_ID, "Folders", "/", null);
+            return showFolders ? makeVirtualContainer(CAT_FOLDERS_ID, ROOT_ID, "Folders", "/", null) : null;
         }
         if (objectId.startsWith(MOUNT_PREFIX)) {
+            if (!showFolders) {
+                return null;
+            }
             VirtualFileSystem.Entry mount = resolveMountEntry(objectId.substring(MOUNT_PREFIX.length()));
             if (mount == null) {
                 return null;
@@ -222,16 +352,16 @@ public final class DlnaCatalog {
             return makeVirtualContainer(MOUNT_PREFIX + encoded, CAT_FOLDERS_ID, mount.displayName, mount.virtualPath, mount);
         }
         if (objectId.startsWith(MOUNT_ALL_PREFIX)) {
-            return resolveMountSubContainer(objectId.substring(MOUNT_ALL_PREFIX.length()), MOUNT_ALL_PREFIX, "All");
+            return showFolders ? resolveMountSubContainer(objectId.substring(MOUNT_ALL_PREFIX.length()), MOUNT_ALL_PREFIX, "All") : null;
         }
         if (objectId.startsWith(MOUNT_VIDEO_PREFIX)) {
-            return resolveMountSubContainer(objectId.substring(MOUNT_VIDEO_PREFIX.length()), MOUNT_VIDEO_PREFIX, "Videos");
+            return showFolders ? resolveMountSubContainer(objectId.substring(MOUNT_VIDEO_PREFIX.length()), MOUNT_VIDEO_PREFIX, "Videos") : null;
         }
         if (objectId.startsWith(MOUNT_AUDIO_PREFIX)) {
-            return resolveMountSubContainer(objectId.substring(MOUNT_AUDIO_PREFIX.length()), MOUNT_AUDIO_PREFIX, "Music");
+            return showFolders ? resolveMountSubContainer(objectId.substring(MOUNT_AUDIO_PREFIX.length()), MOUNT_AUDIO_PREFIX, "Music") : null;
         }
         if (objectId.startsWith(MOUNT_IMAGE_PREFIX)) {
-            return resolveMountSubContainer(objectId.substring(MOUNT_IMAGE_PREFIX.length()), MOUNT_IMAGE_PREFIX, "Pictures");
+            return showFolders ? resolveMountSubContainer(objectId.substring(MOUNT_IMAGE_PREFIX.length()), MOUNT_IMAGE_PREFIX, "Pictures") : null;
         }
 
         String path = objectIdToPath(objectId);
@@ -288,19 +418,33 @@ public final class DlnaCatalog {
         if (objectId == null || objectId.isEmpty() || ROOT_ID.equals(objectId)) {
             return buildRootCategories();
         }
-        if (CAT_VIDEO_ID.equals(objectId)) {
-            return getOrBuildGlobalCategory(CAT_VIDEO_ID, CLASS_VIDEO);
-        }
-        if (CAT_AUDIO_ID.equals(objectId)) {
-            return getOrBuildGlobalCategory(CAT_AUDIO_ID, CLASS_AUDIO);
-        }
-        if (CAT_IMAGE_ID.equals(objectId)) {
-            return getOrBuildGlobalCategory(CAT_IMAGE_ID, CLASS_IMAGE);
+        for (MediaCategory cat : MEDIA_CATEGORIES) {
+            if (cat.catId.equals(objectId)) {
+                return isCategoryEnabled(cat) ? buildMediaSubCategories(cat) : null;
+            }
+            if (cat.allId.equals(objectId)) {
+                return isCategoryEnabled(cat) ? getOrBuildCategoryIndex(cat).allItems : null;
+            }
+            if (cat.recentId.equals(objectId)) {
+                return isCategoryEnabled(cat) ? getOrBuildCategoryIndex(cat).recentItems : null;
+            }
+            if (cat.foldersId.equals(objectId)) {
+                return isCategoryEnabled(cat) ? listFilteredMounts(cat) : null;
+            }
+            if (objectId.startsWith(cat.fdirPrefix)) {
+                if (!isCategoryEnabled(cat)) {
+                    return null;
+                }
+                return listFilteredDirectoryEntries(cat, objectId.substring(cat.fdirPrefix.length()));
+            }
         }
         if (CAT_FOLDERS_ID.equals(objectId)) {
-            return listMountContainers();
+            return showFolders ? listMountContainers() : null;
         }
         if (objectId.startsWith(MOUNT_PREFIX)) {
+            if (!showFolders) {
+                return null;
+            }
             VirtualFileSystem.Entry mount = resolveMountEntry(objectId.substring(MOUNT_PREFIX.length()));
             if (mount == null) {
                 return null;
@@ -308,6 +452,9 @@ public final class DlnaCatalog {
             return buildMountCategories(mount);
         }
         if (objectId.startsWith(MOUNT_ALL_PREFIX)) {
+            if (!showFolders) {
+                return null;
+            }
             VirtualFileSystem.Entry mount = resolveMountEntry(objectId.substring(MOUNT_ALL_PREFIX.length()));
             if (mount == null) {
                 return null;
@@ -316,6 +463,9 @@ public final class DlnaCatalog {
             return listDirectoryEntries(mount.virtualPath, parentId);
         }
         if (objectId.startsWith(MOUNT_VIDEO_PREFIX)) {
+            if (!showFolders) {
+                return null;
+            }
             VirtualFileSystem.Entry mount = resolveMountEntry(objectId.substring(MOUNT_VIDEO_PREFIX.length()));
             if (mount == null) {
                 return null;
@@ -324,6 +474,9 @@ public final class DlnaCatalog {
             return getOrBuildMountCategory(MOUNT_VIDEO_PREFIX + encoded, mount.virtualPath, CLASS_VIDEO);
         }
         if (objectId.startsWith(MOUNT_AUDIO_PREFIX)) {
+            if (!showFolders) {
+                return null;
+            }
             VirtualFileSystem.Entry mount = resolveMountEntry(objectId.substring(MOUNT_AUDIO_PREFIX.length()));
             if (mount == null) {
                 return null;
@@ -332,6 +485,9 @@ public final class DlnaCatalog {
             return getOrBuildMountCategory(MOUNT_AUDIO_PREFIX + encoded, mount.virtualPath, CLASS_AUDIO);
         }
         if (objectId.startsWith(MOUNT_IMAGE_PREFIX)) {
+            if (!showFolders) {
+                return null;
+            }
             VirtualFileSystem.Entry mount = resolveMountEntry(objectId.substring(MOUNT_IMAGE_PREFIX.length()));
             if (mount == null) {
                 return null;
@@ -374,13 +530,138 @@ public final class DlnaCatalog {
         return makeVirtualContainer(ROOT_ID, ROOT_PARENT_ID, title, "/", rootEntry);
     }
 
+    private boolean isCategoryEnabled(MediaCategory category) {
+        if (category == CAT_VIDEO) {
+            return showVideos;
+        }
+        if (category == CAT_AUDIO) {
+            return showMusic;
+        }
+        if (category == CAT_IMAGE) {
+            return showPictures;
+        }
+        return false;
+    }
+
     private List<CatalogItem> buildRootCategories() {
         List<CatalogItem> categories = new ArrayList<>(4);
-        categories.add(makeVirtualContainer(CAT_VIDEO_ID, ROOT_ID, "Videos", "/", null));
-        categories.add(makeVirtualContainer(CAT_AUDIO_ID, ROOT_ID, "Music", "/", null));
-        categories.add(makeVirtualContainer(CAT_IMAGE_ID, ROOT_ID, "Pictures", "/", null));
-        categories.add(makeVirtualContainer(CAT_FOLDERS_ID, ROOT_ID, "Folders", "/", null));
+        for (MediaCategory cat : MEDIA_CATEGORIES) {
+            if (isCategoryEnabled(cat)) {
+                categories.add(makeVirtualContainer(cat.catId, ROOT_ID, cat.categoryTitle, "/", null));
+            }
+        }
+        if (showFolders) {
+            categories.add(makeVirtualContainer(CAT_FOLDERS_ID, ROOT_ID, "Folders", "/", null));
+        }
         return Collections.unmodifiableList(categories);
+    }
+
+    private List<CatalogItem> buildMediaSubCategories(MediaCategory cat) {
+        List<CatalogItem> subCategories = new ArrayList<>(3);
+        subCategories.add(makeVirtualContainer(cat.allId, cat.catId, cat.allTitle, "/", null));
+        subCategories.add(makeVirtualContainer(cat.recentId, cat.catId, "Recently Added", "/", null));
+        subCategories.add(makeVirtualContainer(cat.foldersId, cat.catId, "Folders", "/", null));
+        return Collections.unmodifiableList(subCategories);
+    }
+
+    private List<CatalogItem> listFilteredMounts(MediaCategory cat) {
+        List<VirtualFileSystem.Entry> mounts = vfs.listChildren("/");
+        if (mounts == null || mounts.isEmpty()) {
+            return Collections.emptyList();
+        }
+        CategoryIndex index = getOrBuildCategoryIndex(cat);
+        List<CatalogItem> items = new ArrayList<>();
+        for (VirtualFileSystem.Entry mount : mounts) {
+            if (!mount.isDirectory || !index.folderPathsWithMedia.contains(mount.virtualPath)) {
+                continue;
+            }
+            String encoded = pathToObjectId(mount.virtualPath);
+            items.add(makeVirtualContainer(
+                    cat.fdirPrefix + encoded,
+                    cat.foldersId,
+                    mount.displayName,
+                    mount.virtualPath,
+                    mount
+            ));
+        }
+        return items;
+    }
+
+    private CatalogItem resolveFilteredDir(MediaCategory cat, String encoded) {
+        String dirPath = decodeVirtualPath(encoded);
+        if (dirPath == null || "/".equals(dirPath)) {
+            return null;
+        }
+        VirtualFileSystem.Entry entry = vfs.resolve(dirPath);
+        if (entry == null || !entry.isDirectory) {
+            return null;
+        }
+        String canonicalEncoded = pathToObjectId(entry.virtualPath);
+        String parentId = isMountPath(entry.virtualPath)
+                ? cat.foldersId
+                : (cat.fdirPrefix + pathToObjectId(parentVirtualPath(entry.virtualPath)));
+        return makeVirtualContainer(
+                cat.fdirPrefix + canonicalEncoded,
+                parentId,
+                entry.displayName,
+                entry.virtualPath,
+                entry
+        );
+    }
+
+    private List<CatalogItem> listFilteredDirectoryEntries(MediaCategory cat, String encoded) {
+        String dirPath = decodeVirtualPath(encoded);
+        if (dirPath == null || "/".equals(dirPath)) {
+            return null;
+        }
+        VirtualFileSystem.Entry dirEntry = vfs.resolve(dirPath);
+        if (dirEntry == null || !dirEntry.isDirectory) {
+            return null;
+        }
+        List<VirtualFileSystem.Entry> entries = vfs.listChildren(dirEntry.virtualPath);
+        if (entries == null) {
+            return null;
+        }
+        CategoryIndex index = getOrBuildCategoryIndex(cat);
+        String parentId = cat.fdirPrefix + pathToObjectId(dirEntry.virtualPath);
+        Map<String, VirtualFileSystem.Entry> subtitleIndex =
+                CLASS_VIDEO.equals(cat.targetClass) ? buildSubtitleIndex(entries) : null;
+
+        List<CatalogItem> items = new ArrayList<>();
+        for (VirtualFileSystem.Entry entry : entries) {
+            if (entry.isDirectory) {
+                if (!index.folderPathsWithMedia.contains(entry.virtualPath)) {
+                    continue;
+                }
+                items.add(makeVirtualContainer(
+                        cat.fdirPrefix + pathToObjectId(entry.virtualPath),
+                        parentId,
+                        entry.displayName,
+                        entry.virtualPath,
+                        entry
+                ));
+                continue;
+            }
+            MediaSpec spec = classifyFile(entry.displayName);
+            if (spec == null || !cat.targetClass.equals(spec.upnpClass)) {
+                continue;
+            }
+            SubtitleInfo subtitle = (subtitleIndex != null)
+                    ? findSidecarSubtitleFromIndex(entry.displayName, subtitleIndex)
+                    : null;
+            items.add(new CatalogItem(
+                    pathToObjectId(entry.virtualPath),
+                    parentId,
+                    entry.displayName,
+                    entry.virtualPath,
+                    false,
+                    spec.upnpClass,
+                    spec.mimeType,
+                    entry,
+                    subtitle
+            ));
+        }
+        return items;
     }
 
     private List<CatalogItem> listMountContainers() {
@@ -444,6 +725,11 @@ public final class DlnaCatalog {
     }
 
     private String decodeMountPath(String encoded) {
+        String norm = decodeVirtualPath(encoded);
+        return isMountPath(norm) ? norm : null;
+    }
+
+    private String decodeVirtualPath(String encoded) {
         if (encoded == null || encoded.isEmpty()) {
             return null;
         }
@@ -453,8 +739,7 @@ public final class DlnaCatalog {
             if (!decoded.startsWith("/")) {
                 return null;
             }
-            String norm = vfs.normalizePath("/", decoded);
-            return isMountPath(norm) ? norm : null;
+            return vfs.normalizePath("/", decoded);
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -515,30 +800,65 @@ public final class DlnaCatalog {
         return items;
     }
 
-    private List<CatalogItem> getOrBuildGlobalCategory(String cacheKey, String targetClass) {
-        List<CatalogItem> cached = containerCache.get(cacheKey);
+    private CategoryIndex getOrBuildCategoryIndex(MediaCategory cat) {
+        CategoryIndex cached = categoryIndexCache.get(cat.type);
         if (cached != null) {
             return cached;
         }
         synchronized (this) {
-            cached = containerCache.get(cacheKey);
+            cached = categoryIndexCache.get(cat.type);
             if (cached != null) {
                 return cached;
             }
-            List<CatalogItem> items = new ArrayList<>();
-            Set<String> visitedDirs = new HashSet<>();
+            List<CatalogItem> allItems = new ArrayList<>();
+            Set<String> seenCanonicalFiles = new HashSet<>();
+            Set<String> folderPathsWithMedia = new HashSet<>();
             List<VirtualFileSystem.Entry> mounts = vfs.listChildren("/");
             if (mounts != null) {
                 for (VirtualFileSystem.Entry mount : mounts) {
                     if (mount.isDirectory) {
-                        collectMediaRecursive(mount.virtualPath, 0, targetClass, cacheKey, visitedDirs, items);
+                        Set<String> visitedDirs = new HashSet<>();
+                        collectMediaRecursive(
+                                mount.virtualPath,
+                                0,
+                                cat.targetClass,
+                                cat.allId,
+                                visitedDirs,
+                                seenCanonicalFiles,
+                                folderPathsWithMedia,
+                                allItems
+                        );
                     }
                 }
             }
-            items.sort(BY_TITLE_COMPARATOR);
-            List<CatalogItem> immutable = Collections.unmodifiableList(items);
-            containerCache.put(cacheKey, immutable);
-            return immutable;
+            allItems.sort(BY_TITLE_COMPARATOR);
+
+            List<CatalogItem> recentSource = new ArrayList<>(allItems);
+            recentSource.sort(BY_RECENT_COMPARATOR);
+            int recentCount = Math.min(RECENT_LIMIT, recentSource.size());
+            List<CatalogItem> recentItems = new ArrayList<>(recentCount);
+            for (int i = 0; i < recentCount; i++) {
+                CatalogItem src = recentSource.get(i);
+                recentItems.add(new CatalogItem(
+                        src.id,
+                        cat.recentId,
+                        src.title,
+                        src.virtualPath,
+                        false,
+                        src.upnpClass,
+                        src.mimeType,
+                        src.entry,
+                        src.subtitle
+                ));
+            }
+
+            CategoryIndex built = new CategoryIndex(
+                    Collections.unmodifiableList(allItems),
+                    Collections.unmodifiableList(recentItems),
+                    Collections.unmodifiableSet(folderPathsWithMedia)
+            );
+            categoryIndexCache.put(cat.type, built);
+            return built;
         }
     }
 
@@ -554,7 +874,7 @@ public final class DlnaCatalog {
             }
             List<CatalogItem> items = new ArrayList<>();
             Set<String> visitedDirs = new HashSet<>();
-            collectMediaRecursive(mountPath, 0, targetClass, cacheKey, visitedDirs, items);
+            collectMediaRecursive(mountPath, 0, targetClass, cacheKey, visitedDirs, null, null, items);
             items.sort(BY_TITLE_COMPARATOR);
             List<CatalogItem> immutable = Collections.unmodifiableList(items);
             containerCache.put(cacheKey, immutable);
@@ -562,51 +882,64 @@ public final class DlnaCatalog {
         }
     }
 
-    private void collectMediaRecursive(
+    private boolean collectMediaRecursive(
             String dirPath,
             int depth,
             String targetClass,
             String parentContainerId,
             Set<String> visitedCanonicalDirs,
+            Set<String> seenCanonicalFiles,
+            Set<String> folderPathsWithMedia,
             List<CatalogItem> out
     ) {
         if (depth > MAX_WALK_DEPTH) {
-            return;
+            return false;
         }
         VirtualFileSystem.Entry dirEntry = vfs.resolve(dirPath);
         if (dirEntry == null || !dirEntry.isDirectory || dirEntry.realFile == null) {
-            return;
+            return false;
         }
         String canonicalPath = canonicalDirPath(dirEntry.realFile);
         if (!visitedCanonicalDirs.add(canonicalPath)) {
-            return;
+            return false;
         }
 
-        List<VirtualFileSystem.Entry> entries = vfs.listChildren(dirPath);
+        List<VirtualFileSystem.Entry> entries = vfs.listChildren(dirEntry.virtualPath);
         if (entries == null || entries.isEmpty()) {
-            return;
+            return false;
         }
 
         Map<String, VirtualFileSystem.Entry> subtitleIndex =
                 CLASS_VIDEO.equals(targetClass) ? buildSubtitleIndex(entries) : null;
 
+        boolean hasMatch = false;
         for (VirtualFileSystem.Entry entry : entries) {
             if (entry.isDirectory) {
                 if (depth < MAX_WALK_DEPTH) {
-                    collectMediaRecursive(
+                    if (collectMediaRecursive(
                             entry.virtualPath,
                             depth + 1,
                             targetClass,
                             parentContainerId,
                             visitedCanonicalDirs,
+                            seenCanonicalFiles,
+                            folderPathsWithMedia,
                             out
-                    );
+                    )) {
+                        hasMatch = true;
+                    }
                 }
                 continue;
             }
             MediaSpec spec = classifyFile(entry.displayName);
             if (spec == null || !targetClass.equals(spec.upnpClass)) {
                 continue;
+            }
+            hasMatch = true;
+            if (seenCanonicalFiles != null && entry.realFile != null) {
+                if (!seenCanonicalFiles.add(canonicalDirPath(entry.realFile))) {
+                    continue;
+                }
             }
             String id = pathToObjectId(entry.virtualPath);
             SubtitleInfo subtitle = (subtitleIndex != null)
@@ -624,6 +957,10 @@ public final class DlnaCatalog {
                     subtitle
             ));
         }
+        if (hasMatch && folderPathsWithMedia != null) {
+            folderPathsWithMedia.add(dirEntry.virtualPath);
+        }
+        return hasMatch;
     }
 
     private static CatalogItem makeVirtualContainer(

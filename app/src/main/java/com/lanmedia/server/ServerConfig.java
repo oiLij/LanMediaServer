@@ -22,6 +22,10 @@ public final class ServerConfig {
     private static final String KEY_DLNA_PORT = "dlna_port";
     private static final String KEY_FTP_ENABLED = "ftp_enabled";
     private static final String KEY_DLNA_ENABLED = "dlna_enabled";
+    private static final String KEY_DLNA_SHOW_VIDEOS = "dlna_show_videos";
+    private static final String KEY_DLNA_SHOW_MUSIC = "dlna_show_music";
+    private static final String KEY_DLNA_SHOW_PICTURES = "dlna_show_pictures";
+    private static final String KEY_DLNA_SHOW_FOLDERS = "dlna_show_folders";
     private static final String KEY_DLNA_UDN = "dlna_udn";
     private static final String KEY_SERVER_NAME = "server_name";
     private static final String KEY_FOLDERS = "shared_folders_json";
@@ -67,6 +71,38 @@ public final class ServerConfig {
 
     public void setDlnaEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_DLNA_ENABLED, enabled).apply();
+    }
+
+    public boolean isDlnaShowVideos() {
+        return prefs.getBoolean(KEY_DLNA_SHOW_VIDEOS, true);
+    }
+
+    public void setDlnaShowVideos(boolean show) {
+        prefs.edit().putBoolean(KEY_DLNA_SHOW_VIDEOS, show).apply();
+    }
+
+    public boolean isDlnaShowMusic() {
+        return prefs.getBoolean(KEY_DLNA_SHOW_MUSIC, true);
+    }
+
+    public void setDlnaShowMusic(boolean show) {
+        prefs.edit().putBoolean(KEY_DLNA_SHOW_MUSIC, show).apply();
+    }
+
+    public boolean isDlnaShowPictures() {
+        return prefs.getBoolean(KEY_DLNA_SHOW_PICTURES, true);
+    }
+
+    public void setDlnaShowPictures(boolean show) {
+        prefs.edit().putBoolean(KEY_DLNA_SHOW_PICTURES, show).apply();
+    }
+
+    public boolean isDlnaShowFolders() {
+        return prefs.getBoolean(KEY_DLNA_SHOW_FOLDERS, true);
+    }
+
+    public void setDlnaShowFolders(boolean show) {
+        prefs.edit().putBoolean(KEY_DLNA_SHOW_FOLDERS, show).apply();
     }
 
     public synchronized String getDlnaUdn() {

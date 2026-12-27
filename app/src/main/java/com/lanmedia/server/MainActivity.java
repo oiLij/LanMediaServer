@@ -14,10 +14,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.PowerManager;
-import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.CompoundButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -40,7 +40,6 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
-import java.io.File;
 import java.util.List;
 
 public final class MainActivity extends AppCompatActivity implements ServerState.Listener {
@@ -78,21 +77,6 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
     private final ActivityResultLauncher<String> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> updatePermissionCard());
-
-    private final ActivityResultLauncher<Intent> folderPickerLauncher =
-            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    Uri treeUri = result.getData().getData();
-                    String resolved = resolveTreeUriToPath(treeUri);
-                    if (resolved != null) {
-                        config.addFolder(resolved);
-                        renderFolders();
-                    } else {
-                        Toast.makeText(this, R.string.msg_tree_uri_fallback, Toast.LENGTH_LONG).show();
-                        showManualPathDialog();
-                    }
-                }
-            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -155,7 +139,6 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         settingsButton.setOnClickListener(v -> showServerSettingsDialog());
         toggleButton.setOnClickListener(v -> onToggleServer());
         findViewById(R.id.browseFolderButton).setOnClickListener(v -> openFolderBrowser());
-        findViewById(R.id.pickFolderButton).setOnClickListener(v -> launchFolderPicker());
         findViewById(R.id.manualPathButton).setOnClickListener(v -> showManualPathDialog());
         storagePermButton.setOnClickListener(v -> requestStoragePermission());
         batteryPermButton.setOnClickListener(v -> requestBatteryExemption());
@@ -480,16 +463,6 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         });
     }
 
-    private void launchFolderPicker() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        try {
-            folderPickerLauncher.launch(intent);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, R.string.msg_picker_unavailable, Toast.LENGTH_SHORT).show();
-            openFolderBrowser();
-        }
-    }
-
     private void showManualPathDialog() {
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_add_path, null);
         TextInputLayout inputLayout = view.findViewById(R.id.manualPathInputLayout);
@@ -530,8 +503,14 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         TextInputEditText nameInput = view.findViewById(R.id.serverNameInput);
         TextInputLayout ftpPortLayout = view.findViewById(R.id.ftpPortInputLayout);
         TextInputEditText ftpPortInput = view.findViewById(R.id.ftpPortInput);
+        View dlnaSettingsSection = view.findViewById(R.id.dlnaSettingsSection);
         TextInputLayout dlnaPortLayout = view.findViewById(R.id.dlnaPortInputLayout);
         TextInputEditText dlnaPortInput = view.findViewById(R.id.dlnaPortInput);
+        MaterialSwitch dlnaShowVideosSwitch = view.findViewById(R.id.dlnaShowVideosSwitch);
+        MaterialSwitch dlnaShowMusicSwitch = view.findViewById(R.id.dlnaShowMusicSwitch);
+        MaterialSwitch dlnaShowPicturesSwitch = view.findViewById(R.id.dlnaShowPicturesSwitch);
+        MaterialSwitch dlnaShowFoldersSwitch = view.findViewById(R.id.dlnaShowFoldersSwitch);
+        TextView dlnaCategoriesError = view.findViewById(R.id.dlnaCategoriesError);
 
         nameInput.setText(config.getServerName());
         if (BuildConfig.ENABLE_FTP) {
@@ -542,10 +521,26 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         }
 
         if (BuildConfig.ENABLE_DLNA) {
+            dlnaSettingsSection.setVisibility(View.VISIBLE);
             dlnaPortLayout.setVisibility(View.VISIBLE);
             dlnaPortInput.setText(String.valueOf(config.getDlnaPort()));
+            dlnaShowVideosSwitch.setChecked(config.isDlnaShowVideos());
+            dlnaShowMusicSwitch.setChecked(config.isDlnaShowMusic());
+            dlnaShowPicturesSwitch.setChecked(config.isDlnaShowPictures());
+            dlnaShowFoldersSwitch.setChecked(config.isDlnaShowFolders());
+            dlnaCategoriesError.setVisibility(View.GONE);
+
+            CompoundButton.OnCheckedChangeListener clearCategoryError = (buttonView, isChecked) -> {
+                if (isChecked) {
+                    dlnaCategoriesError.setVisibility(View.GONE);
+                }
+            };
+            dlnaShowVideosSwitch.setOnCheckedChangeListener(clearCategoryError);
+            dlnaShowMusicSwitch.setOnCheckedChangeListener(clearCategoryError);
+            dlnaShowPicturesSwitch.setOnCheckedChangeListener(clearCategoryError);
+            dlnaShowFoldersSwitch.setOnCheckedChangeListener(clearCategoryError);
         } else {
-            dlnaPortLayout.setVisibility(View.GONE);
+            dlnaSettingsSection.setVisibility(View.GONE);
         }
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
@@ -560,6 +555,10 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
             int ftpPort = config.getFtpPort();
             int dlnaPort = config.getDlnaPort();
+            boolean showVideos = config.isDlnaShowVideos();
+            boolean showMusic = config.isDlnaShowMusic();
+            boolean showPictures = config.isDlnaShowPictures();
+            boolean showFolders = config.isDlnaShowFolders();
             boolean valid = true;
 
             if (BuildConfig.ENABLE_FTP) {
@@ -584,6 +583,18 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                     dlnaPortLayout.setError(null);
                     dlnaPort = parsedDlna;
                 }
+
+                showVideos = dlnaShowVideosSwitch.isChecked();
+                showMusic = dlnaShowMusicSwitch.isChecked();
+                showPictures = dlnaShowPicturesSwitch.isChecked();
+                showFolders = dlnaShowFoldersSwitch.isChecked();
+                if (!showVideos && !showMusic && !showPictures && !showFolders) {
+                    dlnaCategoriesError.setVisibility(View.VISIBLE);
+                    Toast.makeText(this, R.string.err_dlna_no_category, Toast.LENGTH_SHORT).show();
+                    valid = false;
+                } else {
+                    dlnaCategoriesError.setVisibility(View.GONE);
+                }
             }
 
             if (!valid) {
@@ -601,6 +612,10 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             }
             if (BuildConfig.ENABLE_DLNA) {
                 config.setDlnaPort(dlnaPort);
+                config.setDlnaShowVideos(showVideos);
+                config.setDlnaShowMusic(showMusic);
+                config.setDlnaShowPictures(showPictures);
+                config.setDlnaShowFolders(showFolders);
             }
             renderState(ServerState.getLastState());
             dialog.dismiss();
@@ -613,28 +628,6 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             int port = Integer.parseInt(raw);
             return (port >= 1024 && port <= 65535) ? port : null;
         } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private String resolveTreeUriToPath(Uri treeUri) {
-        if (treeUri == null) {
-            return null;
-        }
-        try {
-            String docId = DocumentsContract.getTreeDocumentId(treeUri);
-            if (docId == null || !docId.contains(":")) {
-                return null;
-            }
-            String[] parts = docId.split(":", 2);
-            String volume = parts[0];
-            String rel = parts.length > 1 ? parts[1] : "";
-            File base = "primary".equalsIgnoreCase(volume)
-                    ? Environment.getExternalStorageDirectory()
-                    : new File("/storage", volume);
-            File full = rel.isEmpty() ? base : new File(base, rel);
-            return full.getAbsolutePath();
-        } catch (Exception e) {
             return null;
         }
     }
