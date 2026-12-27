@@ -27,21 +27,13 @@ jobs:
         with:
           gradle-version: 8.11.1
 
-      - name: Assemble APKs
-        run: gradle assembleFullRelease assembleDlnaDebug --stacktrace
+      - name: Assemble Full Release APK
+        run: gradle assembleFullRelease --stacktrace
 
       - name: Upload Full Release APK
         uses: actions/upload-artifact@v7
         with:
           name: app-full-release
           path: app/build/outputs/apk/full/release/app-full-release.apk
-          archive: false
-          if-no-files-found: error
-
-      - name: Upload DLNA Debug APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: app-dlna-debug
-          path: app/build/outputs/apk/dlna/debug/app-dlna-debug.apk
           archive: false
           if-no-files-found: error

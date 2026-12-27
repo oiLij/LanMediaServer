@@ -37,6 +37,9 @@
     <string name="cd_copy_url">Copy URL</string>
 
     <string name="hint_server_name">Server Name (mDNS / DLNA)</string>
+    <string name="label_ftp_port">FTP Port</string>
+    <string name="label_dlna_port">DLNA Port</string>
+    <string name="port_custom">Custom</string>
     <string name="hint_ftp_port">FTP Port (1024-65535)</string>
     <string name="hint_dlna_port">DLNA Port (1024-65535)</string>
     <string name="hint_folder_path">Folder path</string>

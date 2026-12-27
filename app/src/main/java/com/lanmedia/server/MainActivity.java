@@ -532,9 +532,12 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_server_settings, null);
         TextInputEditText nameInput = view.findViewById(R.id.serverNameInput);
+        View ftpPortSection = view.findViewById(R.id.ftpPortSection);
+        ChipGroup ftpPortChipGroup = view.findViewById(R.id.ftpPortChipGroup);
         TextInputLayout ftpPortLayout = view.findViewById(R.id.ftpPortInputLayout);
         TextInputEditText ftpPortInput = view.findViewById(R.id.ftpPortInput);
         View dlnaSettingsSection = view.findViewById(R.id.dlnaSettingsSection);
+        ChipGroup dlnaPortChipGroup = view.findViewById(R.id.dlnaPortChipGroup);
         TextInputLayout dlnaPortLayout = view.findViewById(R.id.dlnaPortInputLayout);
         TextInputEditText dlnaPortInput = view.findViewById(R.id.dlnaPortInput);
         MaterialSwitch dlnaShowVideosSwitch = view.findViewById(R.id.dlnaShowVideosSwitch);
@@ -547,16 +550,37 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         nameInput.setText(config.getServerName());
         idleTimeoutChipGroup.check(idleTimeoutToChipId(config.getIdleTimeoutMinutes()));
         if (BuildConfig.ENABLE_FTP) {
-            ftpPortLayout.setVisibility(View.VISIBLE);
-            ftpPortInput.setText(String.valueOf(config.getFtpPort()));
+            ftpPortSection.setVisibility(View.VISIBLE);
+            int savedFtpPort = config.getFtpPort();
+            int initialFtpChip = ftpPortToChipId(savedFtpPort);
+            ftpPortInput.setText(String.valueOf(savedFtpPort));
+            ftpPortChipGroup.check(initialFtpChip);
+            ftpPortLayout.setVisibility(initialFtpChip == R.id.chipFtpPortCustom ? View.VISIBLE : View.GONE);
+            ftpPortChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
+                boolean isCustom = !checkedIds.isEmpty() && checkedIds.get(0) == R.id.chipFtpPortCustom;
+                ftpPortLayout.setVisibility(isCustom ? View.VISIBLE : View.GONE);
+                if (!isCustom) {
+                    ftpPortLayout.setError(null);
+                }
+            });
         } else {
-            ftpPortLayout.setVisibility(View.GONE);
+            ftpPortSection.setVisibility(View.GONE);
         }
 
         if (BuildConfig.ENABLE_DLNA) {
             dlnaSettingsSection.setVisibility(View.VISIBLE);
-            dlnaPortLayout.setVisibility(View.VISIBLE);
-            dlnaPortInput.setText(String.valueOf(config.getDlnaPort()));
+            int savedDlnaPort = config.getDlnaPort();
+            int initialDlnaChip = dlnaPortToChipId(savedDlnaPort);
+            dlnaPortInput.setText(String.valueOf(savedDlnaPort));
+            dlnaPortChipGroup.check(initialDlnaChip);
+            dlnaPortLayout.setVisibility(initialDlnaChip == R.id.chipDlnaPortCustom ? View.VISIBLE : View.GONE);
+            dlnaPortChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
+                boolean isCustom = !checkedIds.isEmpty() && checkedIds.get(0) == R.id.chipDlnaPortCustom;
+                dlnaPortLayout.setVisibility(isCustom ? View.VISIBLE : View.GONE);
+                if (!isCustom) {
+                    dlnaPortLayout.setError(null);
+                }
+            });
             dlnaShowVideosSwitch.setChecked(config.isDlnaShowVideos());
             dlnaShowMusicSwitch.setChecked(config.isDlnaShowMusic());
             dlnaShowPicturesSwitch.setChecked(config.isDlnaShowPictures());
@@ -595,26 +619,38 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             boolean valid = true;
 
             if (BuildConfig.ENABLE_FTP) {
-                String ftpStr = ftpPortInput.getText() != null ? ftpPortInput.getText().toString().trim() : "";
-                Integer parsedFtp = parseValidPort(ftpStr);
-                if (parsedFtp == null) {
-                    ftpPortLayout.setError(getString(R.string.err_invalid_port));
-                    valid = false;
-                } else {
+                Integer presetFtp = chipIdToFtpPort(ftpPortChipGroup.getCheckedChipId());
+                if (presetFtp != null) {
                     ftpPortLayout.setError(null);
-                    ftpPort = parsedFtp;
+                    ftpPort = presetFtp;
+                } else {
+                    String ftpStr = ftpPortInput.getText() != null ? ftpPortInput.getText().toString().trim() : "";
+                    Integer parsedFtp = parseValidPort(ftpStr);
+                    if (parsedFtp == null) {
+                        ftpPortLayout.setError(getString(R.string.err_invalid_port));
+                        valid = false;
+                    } else {
+                        ftpPortLayout.setError(null);
+                        ftpPort = parsedFtp;
+                    }
                 }
             }
 
             if (BuildConfig.ENABLE_DLNA) {
-                String dlnaStr = dlnaPortInput.getText() != null ? dlnaPortInput.getText().toString().trim() : "";
-                Integer parsedDlna = parseValidPort(dlnaStr);
-                if (parsedDlna == null) {
-                    dlnaPortLayout.setError(getString(R.string.err_invalid_port));
-                    valid = false;
-                } else {
+                Integer presetDlna = chipIdToDlnaPort(dlnaPortChipGroup.getCheckedChipId());
+                if (presetDlna != null) {
                     dlnaPortLayout.setError(null);
-                    dlnaPort = parsedDlna;
+                    dlnaPort = presetDlna;
+                } else {
+                    String dlnaStr = dlnaPortInput.getText() != null ? dlnaPortInput.getText().toString().trim() : "";
+                    Integer parsedDlna = parseValidPort(dlnaStr);
+                    if (parsedDlna == null) {
+                        dlnaPortLayout.setError(getString(R.string.err_invalid_port));
+                        valid = false;
+                    } else {
+                        dlnaPortLayout.setError(null);
+                        dlnaPort = parsedDlna;
+                    }
                 }
 
                 showVideos = dlnaShowVideosSwitch.isChecked();
@@ -635,7 +671,13 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             }
 
             if (BuildConfig.ENABLE_FTP && BuildConfig.ENABLE_DLNA && ftpPort == dlnaPort) {
-                dlnaPortLayout.setError(getString(R.string.err_ports_collide));
+                if (dlnaPortLayout.getVisibility() == View.VISIBLE) {
+                    dlnaPortLayout.setError(getString(R.string.err_ports_collide));
+                } else if (ftpPortLayout.getVisibility() == View.VISIBLE) {
+                    ftpPortLayout.setError(getString(R.string.err_ports_collide));
+                } else {
+                    Toast.makeText(this, R.string.err_ports_collide, Toast.LENGTH_SHORT).show();
+                }
                 return;
             }
 
@@ -655,6 +697,78 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             dialog.dismiss();
         }));
         dialog.show();
+    }
+
+    private static int ftpPortToChipId(int port) {
+        switch (port) {
+            case 2121:
+                return R.id.chipFtpPort2121;
+            case 2122:
+                return R.id.chipFtpPort2122;
+            case 2221:
+                return R.id.chipFtpPort2221;
+            case 3721:
+                return R.id.chipFtpPort3721;
+            case 4121:
+                return R.id.chipFtpPort4121;
+            default:
+                return R.id.chipFtpPortCustom;
+        }
+    }
+
+    private static Integer chipIdToFtpPort(int chipId) {
+        if (chipId == R.id.chipFtpPort2121) {
+            return 2121;
+        }
+        if (chipId == R.id.chipFtpPort2122) {
+            return 2122;
+        }
+        if (chipId == R.id.chipFtpPort2221) {
+            return 2221;
+        }
+        if (chipId == R.id.chipFtpPort3721) {
+            return 3721;
+        }
+        if (chipId == R.id.chipFtpPort4121) {
+            return 4121;
+        }
+        return null;
+    }
+
+    private static int dlnaPortToChipId(int port) {
+        switch (port) {
+            case 8200:
+                return R.id.chipDlnaPort8200;
+            case 8201:
+                return R.id.chipDlnaPort8201;
+            case 8202:
+                return R.id.chipDlnaPort8202;
+            case 8282:
+                return R.id.chipDlnaPort8282;
+            case 9000:
+                return R.id.chipDlnaPort9000;
+            default:
+                return R.id.chipDlnaPortCustom;
+        }
+    }
+
+    private static Integer chipIdToDlnaPort(int chipId) {
+        if (chipId == R.id.chipDlnaPort8200) {
+            return 8200;
+        }
+        if (chipId == R.id.chipDlnaPort8201) {
+            return 8201;
+        }
+        if (chipId == R.id.chipDlnaPort8202) {
+            return 8202;
+        }
+        if (chipId == R.id.chipDlnaPort8282) {
+            return 8282;
+        }
+        if (chipId == R.id.chipDlnaPort9000) {
+            return 9000;
+        }
+        return null;
     }
 
     private static int idleTimeoutToChipId(int minutes) {
