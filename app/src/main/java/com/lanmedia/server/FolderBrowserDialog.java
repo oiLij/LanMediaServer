@@ -2,14 +2,18 @@ package com.lanmedia.server;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Environment;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -20,6 +24,8 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -35,6 +41,8 @@ import java.util.Map;
 
 public final class FolderBrowserDialog {
 
+    private static final String[] QUICK_JUMP_DIRS = {"Download", "Movies", "Music", "Pictures", "DCIM"};
+
     public interface OnFolderSelectedListener {
         void onFolderSelected(String path);
     }
@@ -49,20 +57,34 @@ public final class FolderBrowserDialog {
         }
     }
 
+    private static final class FolderItem {
+        final File dir;
+        final String subtitle;
+
+        FolderItem(File dir, String subtitle) {
+            this.dir = dir;
+            this.subtitle = subtitle;
+        }
+    }
+
     private final Context context;
     private final OnFolderSelectedListener listener;
     private final List<StorageRoot> volumes;
 
     private File currentRoot;
+    private String currentRootLabel;
     private File currentDir;
 
     private LinearLayout volumesContainer;
+    private HorizontalScrollView quickJumpScrollView;
+    private ChipGroup quickJumpChipGroup;
     private MaterialButton upButton;
-    private TextView currentPathText;
+    private HorizontalScrollView breadcrumbScrollView;
+    private LinearLayout breadcrumbsContainer;
     private ListView listView;
     private TextView emptyDirText;
     private FolderAdapter adapter;
-    private final List<File> subDirs = new ArrayList<>();
+    private final List<FolderItem> subDirs = new ArrayList<>();
 
     public static void show(Context context, OnFolderSelectedListener listener) {
         new FolderBrowserDialog(context, listener).open();
@@ -82,8 +104,11 @@ public final class FolderBrowserDialog {
 
         View view = LayoutInflater.from(context).inflate(R.layout.dialog_folder_browser, null);
         volumesContainer = view.findViewById(R.id.storageVolumesContainer);
+        quickJumpScrollView = view.findViewById(R.id.quickJumpScrollView);
+        quickJumpChipGroup = view.findViewById(R.id.quickJumpChipGroup);
         upButton = view.findViewById(R.id.upButton);
-        currentPathText = view.findViewById(R.id.currentPathText);
+        breadcrumbScrollView = view.findViewById(R.id.breadcrumbScrollView);
+        breadcrumbsContainer = view.findViewById(R.id.breadcrumbsContainer);
         listView = view.findViewById(R.id.folderListView);
         emptyDirText = view.findViewById(R.id.emptyDirText);
 
@@ -91,15 +116,18 @@ public final class FolderBrowserDialog {
         listView.setAdapter(adapter);
         listView.setOnItemClickListener((parent, itemView, position, id) -> {
             if (position >= 0 && position < subDirs.size()) {
-                navigateTo(subDirs.get(position));
+                navigateTo(subDirs.get(position).dir);
             }
         });
 
         upButton.setOnClickListener(v -> navigateUp());
 
-        currentRoot = volumes.get(0).root;
+        StorageRoot initial = volumes.get(0);
+        currentRoot = initial.root;
+        currentRootLabel = initial.label;
         currentDir = currentRoot;
         renderVolumeButtons();
+        renderQuickJumpChips();
         navigateTo(currentDir);
 
         AlertDialog dialog = new MaterialAlertDialogBuilder(context)
@@ -156,11 +184,138 @@ public final class FolderBrowserDialog {
 
             chip.setOnClickListener(v -> {
                 currentRoot = volume.root;
+                currentRootLabel = volume.label;
                 renderVolumeButtons();
+                renderQuickJumpChips();
                 navigateTo(currentRoot);
             });
             volumesContainer.addView(chip);
         }
+    }
+
+    private void renderQuickJumpChips() {
+        quickJumpChipGroup.removeAllViews();
+        if (currentRoot == null) {
+            quickJumpScrollView.setVisibility(View.GONE);
+            return;
+        }
+        int added = 0;
+        for (String name : QUICK_JUMP_DIRS) {
+            File candidate = new File(currentRoot, name);
+            if (!candidate.exists() || !candidate.isDirectory() || !candidate.canRead()) {
+                continue;
+            }
+            Chip chip = new Chip(context);
+            chip.setText(name);
+            chip.setFocusable(true);
+            chip.setClickable(true);
+            chip.setCheckable(false);
+            chip.setEnsureMinTouchTargetSize(false);
+            chip.setChipMinHeight(dpToPx(32));
+            chip.setTextSize(12f);
+            chip.setOnClickListener(v -> navigateTo(candidate));
+            quickJumpChipGroup.addView(chip);
+            added++;
+        }
+        quickJumpScrollView.setVisibility(added > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private void renderBreadcrumbs(File dir) {
+        breadcrumbsContainer.removeAllViews();
+        if (dir == null || currentRoot == null) {
+            return;
+        }
+
+        List<File> segmentDirs = new ArrayList<>();
+        List<String> segmentLabels = new ArrayList<>();
+
+        String rootKey = canonicalKey(currentRoot);
+        String dirKey = canonicalKey(dir);
+
+        if (dirKey.equals(rootKey)) {
+            segmentDirs.add(currentRoot);
+            segmentLabels.add(currentRootLabel);
+        } else if (dirKey.startsWith(rootKey + File.separator)) {
+            segmentDirs.add(currentRoot);
+            segmentLabels.add(currentRootLabel);
+            String relative = dirKey.substring(rootKey.length() + 1);
+            File cursor = new File(rootKey);
+            for (String part : relative.split(java.util.regex.Pattern.quote(File.separator))) {
+                if (part.isEmpty()) {
+                    continue;
+                }
+                cursor = new File(cursor, part);
+                segmentDirs.add(cursor);
+                segmentLabels.add(part);
+            }
+        } else {
+            segmentDirs.add(new File("/"));
+            segmentLabels.add("/");
+            File cursor = new File("/");
+            for (String part : dirKey.split(java.util.regex.Pattern.quote(File.separator))) {
+                if (part.isEmpty()) {
+                    continue;
+                }
+                cursor = new File(cursor, part);
+                segmentDirs.add(cursor);
+                segmentLabels.add(part);
+            }
+        }
+
+        int activeColor = MaterialColors.getColor(
+                breadcrumbsContainer, com.google.android.material.R.attr.colorPrimary);
+        int mutedColor = MaterialColors.getColor(
+                breadcrumbsContainer, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        int padH = dpToPx(6);
+        int sepPad = dpToPx(2);
+
+        for (int i = 0; i < segmentDirs.size(); i++) {
+            final File targetDir = segmentDirs.get(i);
+            final boolean isLast = (i == segmentDirs.size() - 1);
+
+            if (i > 0) {
+                TextView sep = new TextView(context);
+                sep.setText("\u203A");
+                sep.setTextColor(mutedColor);
+                sep.setTextSize(14f);
+                sep.setGravity(Gravity.CENTER_VERTICAL);
+                sep.setPadding(sepPad, 0, sepPad, 0);
+                breadcrumbsContainer.addView(sep);
+            }
+
+            MaterialButton btn = new MaterialButton(
+                    context,
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle
+            );
+            btn.setText(segmentLabels.get(i));
+            btn.setAllCaps(false);
+            btn.setFocusable(true);
+            btn.setClickable(true);
+            btn.setMinWidth(0);
+            btn.setMinimumWidth(0);
+            btn.setMinHeight(dpToPx(32));
+            btn.setMinimumHeight(dpToPx(32));
+            btn.setInsetTop(0);
+            btn.setInsetBottom(0);
+            btn.setPadding(padH, 0, padH, 0);
+            btn.setStrokeWidth(0);
+            btn.setCornerRadius(dpToPx(8));
+            btn.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+            btn.setTextColor(isLast ? activeColor : mutedColor);
+            btn.setTextSize(13f);
+            if (isLast) {
+                btn.setTypeface(btn.getTypeface(), Typeface.BOLD);
+            }
+            btn.setOnClickListener(v -> {
+                if (!isSamePath(currentDir, targetDir)) {
+                    navigateTo(targetDir);
+                }
+            });
+            breadcrumbsContainer.addView(btn);
+        }
+
+        breadcrumbScrollView.post(() -> breadcrumbScrollView.fullScroll(View.FOCUS_RIGHT));
     }
 
     private void navigateUp() {
@@ -178,7 +333,7 @@ public final class FolderBrowserDialog {
             return;
         }
         currentDir = dir;
-        currentPathText.setText(dir.getAbsolutePath());
+        renderBreadcrumbs(dir);
 
         boolean canGoUp = currentRoot != null
                 && !isSamePath(currentDir, currentRoot)
@@ -203,7 +358,9 @@ public final class FolderBrowserDialog {
             }
         }
         dirs.sort(Comparator.comparing(f -> f.getName().toLowerCase(Locale.US)));
-        subDirs.addAll(dirs);
+        for (File childDir : dirs) {
+            subDirs.add(new FolderItem(childDir, buildFolderSubtitle(childDir)));
+        }
         adapter.notifyDataSetChanged();
 
         if (subDirs.isEmpty()) {
@@ -215,6 +372,35 @@ public final class FolderBrowserDialog {
             listView.setVisibility(View.VISIBLE);
             listView.setSelection(0);
         }
+    }
+
+    private String buildFolderSubtitle(File dir) {
+        File[] entries = dir.listFiles();
+        if (entries == null) {
+            return context.getString(R.string.browser_counts_unreadable);
+        }
+        int folderCount = 0;
+        int fileCount = 0;
+        for (File entry : entries) {
+            if (entry.getName().startsWith(".")) {
+                continue;
+            }
+            if (entry.isDirectory()) {
+                folderCount++;
+            } else {
+                fileCount++;
+            }
+        }
+        if (folderCount == 0 && fileCount == 0) {
+            return context.getString(R.string.browser_counts_empty);
+        }
+        String folders = (folderCount == 1)
+                ? context.getString(R.string.browser_count_folder_one)
+                : context.getString(R.string.browser_count_folder_many, folderCount);
+        String files = (fileCount == 1)
+                ? context.getString(R.string.browser_count_file_one)
+                : context.getString(R.string.browser_count_file_many, fileCount);
+        return folders + " \u2022 " + files;
     }
 
     private List<StorageRoot> detectVolumes(Context context) {
@@ -312,10 +498,10 @@ public final class FolderBrowserDialog {
         return Math.round(dp * context.getResources().getDisplayMetrics().density);
     }
 
-    private static final class FolderAdapter extends ArrayAdapter<File> {
+    private static final class FolderAdapter extends ArrayAdapter<FolderItem> {
         private final LayoutInflater inflater;
 
-        FolderAdapter(@NonNull Context context, @NonNull List<File> items) {
+        FolderAdapter(@NonNull Context context, @NonNull List<FolderItem> items) {
             super(context, 0, items);
             this.inflater = LayoutInflater.from(context);
         }
@@ -327,9 +513,16 @@ public final class FolderBrowserDialog {
             if (row == null) {
                 row = inflater.inflate(R.layout.item_browser_folder, parent, false);
             }
-            File dir = getItem(position);
+            FolderItem item = getItem(position);
             TextView nameTv = row.findViewById(R.id.browserFolderName);
-            nameTv.setText(dir != null ? dir.getName() : "");
+            TextView subtitleTv = row.findViewById(R.id.browserFolderSubtitle);
+            if (item != null) {
+                nameTv.setText(item.dir.getName());
+                subtitleTv.setText(item.subtitle);
+            } else {
+                nameTv.setText("");
+                subtitleTv.setText("");
+            }
             return row;
         }
     }

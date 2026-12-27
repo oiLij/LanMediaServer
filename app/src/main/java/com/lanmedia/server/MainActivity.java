@@ -33,6 +33,7 @@ import androidx.core.widget.ImageViewCompat;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -49,12 +50,14 @@ public final class MainActivity extends AppCompatActivity implements ServerState
     private ServerConfig config;
 
     private TextView appSubtitleText;
+    private MaterialButton refreshButton;
     private MaterialButton settingsButton;
     private LinearLayout statusPill;
     private View statusDot;
     private TextView statusBadge;
     private TextView portBadge;
     private TextView mdnsLabel;
+    private TextView clientsBadge;
     private LinearLayout protocolTogglesContainer;
     private MaterialSwitch ftpSwitch;
     private MaterialSwitch dlnaSwitch;
@@ -87,12 +90,14 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         config = new ServerConfig(this);
 
         appSubtitleText = findViewById(R.id.appSubtitleText);
+        refreshButton = findViewById(R.id.refreshButton);
         settingsButton = findViewById(R.id.settingsButton);
         statusPill = findViewById(R.id.statusPill);
         statusDot = findViewById(R.id.statusDot);
         statusBadge = findViewById(R.id.statusBadge);
         portBadge = findViewById(R.id.portBadge);
         mdnsLabel = findViewById(R.id.mdnsLabel);
+        clientsBadge = findViewById(R.id.clientsBadge);
         protocolTogglesContainer = findViewById(R.id.protocolTogglesContainer);
         ftpSwitch = findViewById(R.id.ftpSwitch);
         dlnaSwitch = findViewById(R.id.dlnaSwitch);
@@ -136,6 +141,12 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             protocolTogglesContainer.setVisibility(View.GONE);
         }
 
+        refreshButton.setOnClickListener(v -> {
+            if (ServerState.getLastState().status == ServerState.Status.RUNNING) {
+                sendRescanIfRunning();
+                Toast.makeText(this, R.string.msg_library_rescanned, Toast.LENGTH_SHORT).show();
+            }
+        });
         settingsButton.setOnClickListener(v -> showServerSettingsDialog());
         toggleButton.setOnClickListener(v -> onToggleServer());
         findViewById(R.id.browseFolderButton).setOnClickListener(v -> openFolderBrowser());
@@ -264,6 +275,15 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             mdnsLabel.setText(getString(R.string.discovery_ftp_format, displayName));
         } else {
             mdnsLabel.setText(getString(R.string.discovery_dlna_format, displayName));
+        }
+
+        refreshButton.setVisibility(isRunning ? View.VISIBLE : View.GONE);
+        if (isRunning) {
+            clientsBadge.setText(MediaServerService.formatClientStatus(
+                    this, state.activeFtpClients, state.activeDlnaStreams));
+            clientsBadge.setVisibility(View.VISIBLE);
+        } else {
+            clientsBadge.setVisibility(View.GONE);
         }
 
         settingsButton.setEnabled(!isActive);
@@ -442,8 +462,17 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             deleteBtn.setOnClickListener(v -> {
                 config.removeFolder(mount.path);
                 renderFolders();
+                sendRescanIfRunning();
             });
             foldersContainer.addView(card);
+        }
+    }
+
+    private void sendRescanIfRunning() {
+        if (ServerState.getLastState().status == ServerState.Status.RUNNING) {
+            Intent rescanIntent = new Intent(this, MediaServerService.class)
+                    .setAction(MediaServerService.ACTION_RESCAN);
+            startService(rescanIntent);
         }
     }
 
@@ -460,6 +489,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         FolderBrowserDialog.show(this, path -> {
             config.addFolder(path);
             renderFolders();
+            sendRescanIfRunning();
         });
     }
 
@@ -487,6 +517,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             inputLayout.setError(null);
             config.addFolder(path);
             renderFolders();
+            sendRescanIfRunning();
             dialog.dismiss();
         }));
         dialog.show();
@@ -511,8 +542,10 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         MaterialSwitch dlnaShowPicturesSwitch = view.findViewById(R.id.dlnaShowPicturesSwitch);
         MaterialSwitch dlnaShowFoldersSwitch = view.findViewById(R.id.dlnaShowFoldersSwitch);
         TextView dlnaCategoriesError = view.findViewById(R.id.dlnaCategoriesError);
+        ChipGroup idleTimeoutChipGroup = view.findViewById(R.id.idleTimeoutChipGroup);
 
         nameInput.setText(config.getServerName());
+        idleTimeoutChipGroup.check(idleTimeoutToChipId(config.getIdleTimeoutMinutes()));
         if (BuildConfig.ENABLE_FTP) {
             ftpPortLayout.setVisibility(View.VISIBLE);
             ftpPortInput.setText(String.valueOf(config.getFtpPort()));
@@ -607,6 +640,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             }
 
             config.setServerName(name.isEmpty() ? ServerConfig.DEFAULT_SERVER_NAME : name);
+            config.setIdleTimeoutMinutes(chipIdToIdleTimeout(idleTimeoutChipGroup.getCheckedChipId()));
             if (BuildConfig.ENABLE_FTP) {
                 config.setFtpPort(ftpPort);
             }
@@ -621,6 +655,32 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             dialog.dismiss();
         }));
         dialog.show();
+    }
+
+    private static int idleTimeoutToChipId(int minutes) {
+        if (minutes == 30) {
+            return R.id.chipIdle30;
+        }
+        if (minutes == 60) {
+            return R.id.chipIdle60;
+        }
+        if (minutes == 120) {
+            return R.id.chipIdle120;
+        }
+        return R.id.chipIdleOff;
+    }
+
+    private static int chipIdToIdleTimeout(int chipId) {
+        if (chipId == R.id.chipIdle30) {
+            return 30;
+        }
+        if (chipId == R.id.chipIdle60) {
+            return 60;
+        }
+        if (chipId == R.id.chipIdle120) {
+            return 120;
+        }
+        return 0;
     }
 
     private static Integer parseValidPort(String raw) {

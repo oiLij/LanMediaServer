@@ -14,6 +14,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class DlnaCatalog {
 
@@ -249,7 +251,8 @@ public final class DlnaCatalog {
         }
     }
 
-    private final VirtualFileSystem vfs;
+    private final AtomicReference<VirtualFileSystem> vfsRef;
+    private final AtomicInteger systemUpdateId = new AtomicInteger(1);
     private final boolean showVideos;
     private final boolean showMusic;
     private final boolean showPictures;
@@ -268,11 +271,29 @@ public final class DlnaCatalog {
             boolean showPictures,
             boolean showFolders
     ) {
-        this.vfs = vfs;
+        this.vfsRef = new AtomicReference<>(vfs);
         this.showVideos = showVideos;
         this.showMusic = showMusic;
         this.showPictures = showPictures;
         this.showFolders = showFolders;
+    }
+
+    public synchronized void updateVfs(VirtualFileSystem newVfs) {
+        if (newVfs == null) {
+            return;
+        }
+        vfsRef.set(newVfs);
+        containerCache.clear();
+        categoryIndexCache.clear();
+        systemUpdateId.incrementAndGet();
+    }
+
+    public int getSystemUpdateId() {
+        return systemUpdateId.get();
+    }
+
+    private VirtualFileSystem vfs() {
+        return vfsRef.get();
     }
 
     public static List<String> getSupportedMimeTypes() {
@@ -280,7 +301,7 @@ public final class DlnaCatalog {
     }
 
     public String pathToObjectId(String virtualPath) {
-        String norm = vfs.normalizePath("/", virtualPath);
+        String norm = vfs().normalizePath("/", virtualPath);
         if ("/".equals(norm)) {
             return ROOT_ID;
         }
@@ -299,7 +320,7 @@ public final class DlnaCatalog {
             if (!decoded.startsWith("/")) {
                 return null;
             }
-            return vfs.normalizePath("/", decoded);
+            return vfs().normalizePath("/", decoded);
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -372,7 +393,7 @@ public final class DlnaCatalog {
             return buildRootItem(rootTitle);
         }
 
-        VirtualFileSystem.Entry entry = vfs.resolve(path);
+        VirtualFileSystem.Entry entry = vfs().resolve(path);
         if (entry == null) {
             return null;
         }
@@ -523,7 +544,7 @@ public final class DlnaCatalog {
     }
 
     private CatalogItem buildRootItem(String rootTitle) {
-        VirtualFileSystem.Entry rootEntry = vfs.resolve("/");
+        VirtualFileSystem.Entry rootEntry = vfs().resolve("/");
         String title = (rootTitle == null || rootTitle.trim().isEmpty())
                 ? ServerConfig.DEFAULT_SERVER_NAME
                 : rootTitle.trim();
@@ -565,7 +586,7 @@ public final class DlnaCatalog {
     }
 
     private List<CatalogItem> listFilteredMounts(MediaCategory cat) {
-        List<VirtualFileSystem.Entry> mounts = vfs.listChildren("/");
+        List<VirtualFileSystem.Entry> mounts = vfs().listChildren("/");
         if (mounts == null || mounts.isEmpty()) {
             return Collections.emptyList();
         }
@@ -592,7 +613,7 @@ public final class DlnaCatalog {
         if (dirPath == null || "/".equals(dirPath)) {
             return null;
         }
-        VirtualFileSystem.Entry entry = vfs.resolve(dirPath);
+        VirtualFileSystem.Entry entry = vfs().resolve(dirPath);
         if (entry == null || !entry.isDirectory) {
             return null;
         }
@@ -614,11 +635,11 @@ public final class DlnaCatalog {
         if (dirPath == null || "/".equals(dirPath)) {
             return null;
         }
-        VirtualFileSystem.Entry dirEntry = vfs.resolve(dirPath);
+        VirtualFileSystem.Entry dirEntry = vfs().resolve(dirPath);
         if (dirEntry == null || !dirEntry.isDirectory) {
             return null;
         }
-        List<VirtualFileSystem.Entry> entries = vfs.listChildren(dirEntry.virtualPath);
+        List<VirtualFileSystem.Entry> entries = vfs().listChildren(dirEntry.virtualPath);
         if (entries == null) {
             return null;
         }
@@ -665,7 +686,7 @@ public final class DlnaCatalog {
     }
 
     private List<CatalogItem> listMountContainers() {
-        List<VirtualFileSystem.Entry> mounts = vfs.listChildren("/");
+        List<VirtualFileSystem.Entry> mounts = vfs().listChildren("/");
         if (mounts == null || mounts.isEmpty()) {
             return Collections.emptyList();
         }
@@ -717,7 +738,7 @@ public final class DlnaCatalog {
         if (mountPath == null) {
             return null;
         }
-        VirtualFileSystem.Entry entry = vfs.resolve(mountPath);
+        VirtualFileSystem.Entry entry = vfs().resolve(mountPath);
         if (entry == null || !entry.isDirectory) {
             return null;
         }
@@ -739,7 +760,7 @@ public final class DlnaCatalog {
             if (!decoded.startsWith("/")) {
                 return null;
             }
-            return vfs.normalizePath("/", decoded);
+            return vfs().normalizePath("/", decoded);
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -753,7 +774,7 @@ public final class DlnaCatalog {
     }
 
     private List<CatalogItem> listDirectoryEntries(String path, String parentId) {
-        List<VirtualFileSystem.Entry> entries = vfs.listChildren(path);
+        List<VirtualFileSystem.Entry> entries = vfs().listChildren(path);
         if (entries == null) {
             return null;
         }
@@ -813,7 +834,7 @@ public final class DlnaCatalog {
             List<CatalogItem> allItems = new ArrayList<>();
             Set<String> seenCanonicalFiles = new HashSet<>();
             Set<String> folderPathsWithMedia = new HashSet<>();
-            List<VirtualFileSystem.Entry> mounts = vfs.listChildren("/");
+            List<VirtualFileSystem.Entry> mounts = vfs().listChildren("/");
             if (mounts != null) {
                 for (VirtualFileSystem.Entry mount : mounts) {
                     if (mount.isDirectory) {
@@ -895,7 +916,7 @@ public final class DlnaCatalog {
         if (depth > MAX_WALK_DEPTH) {
             return false;
         }
-        VirtualFileSystem.Entry dirEntry = vfs.resolve(dirPath);
+        VirtualFileSystem.Entry dirEntry = vfs().resolve(dirPath);
         if (dirEntry == null || !dirEntry.isDirectory || dirEntry.realFile == null) {
             return false;
         }
@@ -904,7 +925,7 @@ public final class DlnaCatalog {
             return false;
         }
 
-        List<VirtualFileSystem.Entry> entries = vfs.listChildren(dirEntry.virtualPath);
+        List<VirtualFileSystem.Entry> entries = vfs().listChildren(dirEntry.virtualPath);
         if (entries == null || entries.isEmpty()) {
             return false;
         }
@@ -1039,7 +1060,7 @@ public final class DlnaCatalog {
 
         String[] srtCandidates = {base + ".srt", base + ".SRT"};
         for (String name : srtCandidates) {
-            VirtualFileSystem.Entry sub = vfs.resolve(prefix + name);
+            VirtualFileSystem.Entry sub = vfs().resolve(prefix + name);
             if (sub != null && !sub.isDirectory && sub.realFile != null && sub.realFile.canRead()) {
                 return new SubtitleInfo(sub, "srt", "text/srt");
             }
@@ -1047,14 +1068,14 @@ public final class DlnaCatalog {
 
         String[] vttCandidates = {base + ".vtt", base + ".VTT"};
         for (String name : vttCandidates) {
-            VirtualFileSystem.Entry sub = vfs.resolve(prefix + name);
+            VirtualFileSystem.Entry sub = vfs().resolve(prefix + name);
             if (sub != null && !sub.isDirectory && sub.realFile != null && sub.realFile.canRead()) {
                 return new SubtitleInfo(sub, "vtt", "text/vtt");
             }
         }
 
         // Case-insensitive fallback for filesystems where mixed-case extension exists.
-        List<VirtualFileSystem.Entry> siblings = vfs.listChildren(parentPath);
+        List<VirtualFileSystem.Entry> siblings = vfs().listChildren(parentPath);
         if (siblings == null) {
             return null;
         }

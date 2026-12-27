@@ -29,6 +29,8 @@ public final class ServerState {
         public final List<NetworkUtils.LanInterface> interfaces;
         public final List<String> warnings;
         public final String errorMessage;
+        public final int activeFtpClients;
+        public final int activeDlnaStreams;
 
         public Snapshot(
                 Status status,
@@ -40,6 +42,34 @@ public final class ServerState {
                 List<NetworkUtils.LanInterface> interfaces,
                 List<String> warnings,
                 String errorMessage
+        ) {
+            this(
+                    status,
+                    ftpRunning,
+                    ftpPort,
+                    dlnaRunning,
+                    dlnaPort,
+                    serverName,
+                    interfaces,
+                    warnings,
+                    errorMessage,
+                    0,
+                    0
+            );
+        }
+
+        public Snapshot(
+                Status status,
+                boolean ftpRunning,
+                int ftpPort,
+                boolean dlnaRunning,
+                int dlnaPort,
+                String serverName,
+                List<NetworkUtils.LanInterface> interfaces,
+                List<String> warnings,
+                String errorMessage,
+                int activeFtpClients,
+                int activeDlnaStreams
         ) {
             this.status = status;
             this.ftpRunning = ftpRunning;
@@ -54,6 +84,8 @@ public final class ServerState {
                     ? Collections.emptyList()
                     : Collections.unmodifiableList(new ArrayList<>(warnings));
             this.errorMessage = errorMessage;
+            this.activeFtpClients = Math.max(0, activeFtpClients);
+            this.activeDlnaStreams = Math.max(0, activeDlnaStreams);
         }
     }
 
@@ -66,7 +98,9 @@ public final class ServerState {
             ServerConfig.DEFAULT_SERVER_NAME,
             Collections.emptyList(),
             Collections.emptyList(),
-            null
+            null,
+            0,
+            0
     );
 
     private static final Set<Listener> listeners = new CopyOnWriteArraySet<>();

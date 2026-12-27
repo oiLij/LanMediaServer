@@ -16,6 +16,7 @@ public final class ServerConfig {
     public static final int PASV_PORT_MIN = 2122;
     public static final int PASV_PORT_MAX = 2140;
     public static final String DEFAULT_SERVER_NAME = "LAN Media Server";
+    public static final int DEFAULT_IDLE_TIMEOUT_MINUTES = 0;
 
     private static final String PREFS_NAME = "lan_media_server_prefs";
     private static final String KEY_PORT = "ftp_port";
@@ -28,6 +29,7 @@ public final class ServerConfig {
     private static final String KEY_DLNA_SHOW_FOLDERS = "dlna_show_folders";
     private static final String KEY_DLNA_UDN = "dlna_udn";
     private static final String KEY_SERVER_NAME = "server_name";
+    private static final String KEY_IDLE_TIMEOUT_MINUTES = "idle_timeout_minutes";
     private static final String KEY_FOLDERS = "shared_folders_json";
 
     private final SharedPreferences prefs;
@@ -126,6 +128,20 @@ public final class ServerConfig {
     public void setServerName(String name) {
         String cleaned = (name == null || name.trim().isEmpty()) ? DEFAULT_SERVER_NAME : name.trim();
         prefs.edit().putString(KEY_SERVER_NAME, cleaned).apply();
+    }
+
+    public int getIdleTimeoutMinutes() {
+        int value = prefs.getInt(KEY_IDLE_TIMEOUT_MINUTES, DEFAULT_IDLE_TIMEOUT_MINUTES);
+        return isValidIdleTimeout(value) ? value : DEFAULT_IDLE_TIMEOUT_MINUTES;
+    }
+
+    public void setIdleTimeoutMinutes(int minutes) {
+        int safe = isValidIdleTimeout(minutes) ? minutes : DEFAULT_IDLE_TIMEOUT_MINUTES;
+        prefs.edit().putInt(KEY_IDLE_TIMEOUT_MINUTES, safe).apply();
+    }
+
+    private static boolean isValidIdleTimeout(int minutes) {
+        return minutes == 0 || minutes == 30 || minutes == 60 || minutes == 120;
     }
 
     public List<String> getSharedFolders() {

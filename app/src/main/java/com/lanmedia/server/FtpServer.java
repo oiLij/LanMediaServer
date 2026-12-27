@@ -11,12 +11,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class FtpServer {
     private final int controlPort;
     private final int pasvMinPort;
     private final int pasvMaxPort;
-    private final VirtualFileSystem vfs;
+    private final AtomicReference<VirtualFileSystem> vfsRef;
+    private volatile Runnable activityCallback;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicInteger pasvCursor = new AtomicInteger(0);
@@ -27,10 +29,35 @@ public final class FtpServer {
     private ExecutorService clientExecutor;
 
     public FtpServer(int controlPort, int pasvMinPort, int pasvMaxPort, VirtualFileSystem vfs) {
+        this(controlPort, pasvMinPort, pasvMaxPort, vfs, null);
+    }
+
+    public FtpServer(
+            int controlPort,
+            int pasvMinPort,
+            int pasvMaxPort,
+            VirtualFileSystem vfs,
+            Runnable activityCallback
+    ) {
         this.controlPort = controlPort;
         this.pasvMinPort = pasvMinPort;
         this.pasvMaxPort = pasvMaxPort;
-        this.vfs = vfs;
+        this.vfsRef = new AtomicReference<>(vfs);
+        this.activityCallback = activityCallback;
+    }
+
+    public void updateVfs(VirtualFileSystem newVfs) {
+        if (newVfs != null) {
+            vfsRef.set(newVfs);
+        }
+    }
+
+    public void setActivityCallback(Runnable activityCallback) {
+        this.activityCallback = activityCallback;
+    }
+
+    public int getActiveSessionCount() {
+        return activeSessions.size();
     }
 
     public void start() throws IOException {
@@ -104,7 +131,16 @@ public final class FtpServer {
     }
 
     void onSessionClosed(FtpSession session) {
-        activeSessions.remove(session);
+        if (activeSessions.remove(session)) {
+            notifyActivity();
+        }
+    }
+
+    private void notifyActivity() {
+        Runnable cb = this.activityCallback;
+        if (cb != null && running.get()) {
+            cb.run();
+        }
     }
 
     private void acceptLoop() {
@@ -121,8 +157,9 @@ public final class FtpServer {
                 }
                 client.setTcpNoDelay(true);
                 client.setSoTimeout(300_000);
-                FtpSession session = new FtpSession(this, client, vfs);
+                FtpSession session = new FtpSession(this, client, vfsRef.get());
                 activeSessions.add(session);
+                notifyActivity();
                 clientExecutor.execute(session);
             } catch (IOException e) {
                 if (!running.get()) {

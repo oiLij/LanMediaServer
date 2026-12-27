@@ -74,4 +74,28 @@
     <string name="perm_storage_granted">Storage Access Granted</string>
     <string name="perm_battery_grant">Ignore Battery Optimizations</string>
     <string name="perm_battery_granted">Battery Optimization Ignored</string>
+
+    <string name="cd_rescan_library">Rescan library</string>
+    <string name="msg_library_rescanned">Library rescanned</string>
+
+    <string name="clients_idle">Idle</string>
+    <string name="clients_active_short">%1$d active</string>
+    <string name="clients_ftp_only">%1$d FTP</string>
+    <string name="clients_dlna_only">%1$d DLNA</string>
+    <string name="clients_both">%1$d FTP \u2022 %2$d DLNA</string>
+    <string name="tile_starting">Starting\u2026</string>
+    <string name="tile_stopped">Stopped</string>
+
+    <string name="browser_counts_empty">Empty</string>
+    <string name="browser_counts_unreadable">Unreadable</string>
+    <string name="browser_count_folder_one">1 folder</string>
+    <string name="browser_count_folder_many">%1$d folders</string>
+    <string name="browser_count_file_one">1 file</string>
+    <string name="browser_count_file_many">%1$d files</string>
+
+    <string name="label_idle_timeout">Auto-Stop When Idle</string>
+    <string name="idle_timeout_off">Off</string>
+    <string name="idle_timeout_30m">30m</string>
+    <string name="idle_timeout_1h">1h</string>
+    <string name="idle_timeout_2h">2h</string>
 </resources>

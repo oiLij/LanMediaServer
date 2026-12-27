@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public final class DlnaHttpServer {
 
@@ -149,7 +150,9 @@ public final class DlnaHttpServer {
     private final String sourceProtocolInfo;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicInteger activeStreams = new AtomicInteger(0);
     private final Set<Socket> activeSockets = ConcurrentHashMap.newKeySet();
+    private volatile Runnable activityCallback;
 
     private volatile ServerSocket serverSocket;
     private ExecutorService acceptExecutor;
@@ -165,17 +168,61 @@ public final class DlnaHttpServer {
             boolean showPictures,
             boolean showFolders
     ) {
-        this(port, serverName, udn, new DlnaCatalog(vfs, showVideos, showMusic, showPictures, showFolders));
+        this(port, serverName, udn, new DlnaCatalog(vfs, showVideos, showMusic, showPictures, showFolders), null);
+    }
+
+    public DlnaHttpServer(
+            int port,
+            String serverName,
+            String udn,
+            VirtualFileSystem vfs,
+            boolean showVideos,
+            boolean showMusic,
+            boolean showPictures,
+            boolean showFolders,
+            Runnable activityCallback
+    ) {
+        this(port, serverName, udn, new DlnaCatalog(vfs, showVideos, showMusic, showPictures, showFolders), activityCallback);
     }
 
     public DlnaHttpServer(int port, String serverName, String udn, DlnaCatalog catalog) {
+        this(port, serverName, udn, catalog, null);
+    }
+
+    public DlnaHttpServer(
+            int port,
+            String serverName,
+            String udn,
+            DlnaCatalog catalog,
+            Runnable activityCallback
+    ) {
         this.port = port;
         this.serverName = (serverName == null || serverName.trim().isEmpty())
                 ? ServerConfig.DEFAULT_SERVER_NAME
                 : serverName.trim();
         this.udn = normalizeUdn(udn);
         this.catalog = catalog;
+        this.activityCallback = activityCallback;
         this.sourceProtocolInfo = buildSourceProtocolInfo();
+    }
+
+    public void updateVfs(VirtualFileSystem newVfs) {
+        catalog.updateVfs(newVfs);
+    }
+
+    public void setActivityCallback(Runnable activityCallback) {
+        this.activityCallback = activityCallback;
+    }
+
+    public int getActiveStreamCount() {
+        return activeStreams.get();
+    }
+
+    private void notifyActivity() {
+        Runnable cb = this.activityCallback;
+        if (cb != null && running.get()) {
+            cb.run();
+        }
     }
 
     public void start() throws IOException {
@@ -298,6 +345,7 @@ public final class DlnaHttpServer {
 
             boolean isHead = "HEAD".equals(method);
             String baseUrl = resolveBaseUrl(headers, socket);
+            notifyActivity();
 
             if ("GET".equals(method) || isHead) {
                 handleGetOrHead(path, headers, out, isHead, baseUrl);
@@ -431,7 +479,7 @@ public final class DlnaHttpServer {
                     + "<Result>" + escapeXml(didl) + "</Result>"
                     + "<NumberReturned>" + numberReturned + "</NumberReturned>"
                     + "<TotalMatches>" + totalMatches + "</TotalMatches>"
-                    + "<UpdateID>1</UpdateID>"
+                    + "<UpdateID>" + catalog.getSystemUpdateId() + "</UpdateID>"
                     + "</u:BrowseResponse>";
             sendSoapResponse(out, responseInner);
             return;
@@ -456,7 +504,7 @@ public final class DlnaHttpServer {
         if ("GetSystemUpdateID".equals(action)) {
             sendSoapResponse(out,
                     "<u:GetSystemUpdateIDResponse xmlns:u=\"" + CDS_SERVICE_TYPE + "\">"
-                            + "<Id>1</Id>"
+                            + "<Id>" + catalog.getSystemUpdateId() + "</Id>"
                             + "</u:GetSystemUpdateIDResponse>");
             return;
         }
@@ -535,7 +583,8 @@ public final class DlnaHttpServer {
                 captionHeader,
                 headers.get("range"),
                 out,
-                isHead
+                isHead,
+                true
         );
     }
 
@@ -568,7 +617,8 @@ public final class DlnaHttpServer {
                 null,
                 headers.get("range"),
                 out,
-                isHead
+                isHead,
+                false
         );
     }
 
@@ -580,7 +630,8 @@ public final class DlnaHttpServer {
             String captionInfoUrl,
             String rangeHeader,
             OutputStream out,
-            boolean isHead
+            boolean isHead,
+            boolean trackStream
     ) throws IOException {
         long fileLength = file.length();
         long start = 0L;
@@ -635,6 +686,10 @@ public final class DlnaHttpServer {
             return;
         }
 
+        if (trackStream) {
+            activeStreams.incrementAndGet();
+            notifyActivity();
+        }
         try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
             raf.seek(start);
             byte[] buffer = new byte[STREAM_BUFFER_SIZE];
@@ -649,6 +704,11 @@ public final class DlnaHttpServer {
                 remaining -= read;
             }
             out.flush();
+        } finally {
+            if (trackStream) {
+                activeStreams.decrementAndGet();
+                notifyActivity();
+            }
         }
     }
 
