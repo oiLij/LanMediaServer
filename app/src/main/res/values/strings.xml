@@ -14,6 +14,7 @@
     <string name="action_start_server">Start Server</string>
     <string name="action_stop_server">Stop Server</string>
     <string name="action_stop">Stop</string>
+    <string name="action_stop_and_exit">Stop &amp; Exit</string>
     <string name="action_browse">Browse</string>
     <string name="action_path">Path</string>
     <string name="action_add_path">Add Path</string>
@@ -107,4 +108,7 @@
     <string name="idle_timeout_30m">30m</string>
     <string name="idle_timeout_1h">1h</string>
     <string name="idle_timeout_2h">2h</string>
+    <string name="idle_timeout_custom">Custom</string>
+    <string name="hint_idle_timeout_custom">Custom minutes (1-1440)</string>
+    <string name="err_invalid_idle_timeout">Enter minutes between 1 and 1440</string>
 </resources>

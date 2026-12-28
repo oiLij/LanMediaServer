@@ -1,5 +1,6 @@
 package com.lanmedia.server;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -37,12 +38,14 @@ public final class MediaServerService extends Service {
 
     public static final String ACTION_START = "com.lanmedia.server.action.START";
     public static final String ACTION_STOP = "com.lanmedia.server.action.STOP";
+    public static final String ACTION_STOP_AND_EXIT = "com.lanmedia.server.action.STOP_AND_EXIT";
     public static final String ACTION_RESCAN = "com.lanmedia.server.action.RESCAN";
 
     private static final String CHANNEL_ID = "lan_media_server_channel";
     private static final int NOTIFICATION_ID = 1001;
     private static final String WIFI_AP_STATE_CHANGED_ACTION = "android.net.wifi.WIFI_AP_STATE_CHANGED";
     private static final long IDLE_CHECK_INTERVAL_MS = 60_000L;
+    private static final long EXIT_DELAY_MS = 250L;
 
     private final ExecutorService lifecycleExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -54,7 +57,9 @@ public final class MediaServerService extends Service {
     private volatile DlnaHttpServer dlnaHttpServer;
     private volatile SsdpServer ssdpServer;
     private volatile boolean serverRunning = false;
+    private volatile boolean exiting = false;
     private volatile long lastActivityMs = 0L;
+    private volatile int activeIdleTimeoutMinutes = ServerConfig.DEFAULT_IDLE_TIMEOUT_MINUTES;
     private volatile List<NetworkUtils.LanInterface> activeInterfaces = Collections.emptyList();
     private volatile List<String> activeWarnings = Collections.emptyList();
     private volatile boolean activeFtpRunning = false;
@@ -80,7 +85,7 @@ public final class MediaServerService extends Service {
             if (!serverRunning || !hasRunningProtocol()) {
                 return;
             }
-            int timeoutMinutes = config.getIdleTimeoutMinutes();
+            int timeoutMinutes = activeIdleTimeoutMinutes;
             if (timeoutMinutes <= 0) {
                 return;
             }
@@ -89,7 +94,7 @@ public final class MediaServerService extends Service {
             if (ftpClients == 0 && dlnaStreams == 0) {
                 long idleMs = SystemClock.elapsedRealtime() - lastActivityMs;
                 if (idleMs >= timeoutMinutes * 60_000L) {
-                    stopServerAndService();
+                    stopAndExitApp();
                     return;
                 }
             } else {
@@ -122,6 +127,10 @@ public final class MediaServerService extends Service {
         String action = (intent != null) ? intent.getAction() : ACTION_START;
         if (ACTION_STOP.equals(action)) {
             stopServerAndService();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_STOP_AND_EXIT.equals(action)) {
+            stopAndExitApp();
             return START_NOT_STICKY;
         }
         if (ACTION_RESCAN.equals(action)) {
@@ -232,6 +241,7 @@ public final class MediaServerService extends Service {
             registerNetworkObservers();
 
             serverRunning = true;
+            activeIdleTimeoutMinutes = config.getIdleTimeoutMinutes();
             markActivity();
             scheduleIdleCheckIfNeeded();
 
@@ -272,7 +282,9 @@ public final class MediaServerService extends Service {
             }
         }
 
+        activeIdleTimeoutMinutes = config.getIdleTimeoutMinutes();
         markActivity();
+        scheduleIdleCheckIfNeeded();
         List<NetworkUtils.LanInterface> interfaces = NetworkUtils.getActiveLanInterfaces();
         publishRunningState(interfaces);
     }
@@ -320,6 +332,32 @@ public final class MediaServerService extends Service {
         ));
         stopForegroundCompat();
         stopSelf();
+    }
+
+    private void stopAndExitApp() {
+        if (exiting) {
+            return;
+        }
+        exiting = true;
+        stopServerAndService();
+        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (am != null) {
+            try {
+                List<ActivityManager.AppTask> tasks = am.getAppTasks();
+                if (tasks != null) {
+                    for (ActivityManager.AppTask task : tasks) {
+                        if (task != null) {
+                            task.finishAndRemoveTask();
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        mainHandler.postDelayed(() -> {
+            android.os.Process.killProcess(android.os.Process.myPid());
+            System.exit(0);
+        }, EXIT_DELAY_MS);
     }
 
     private void stopActiveComponents() {
@@ -397,7 +435,7 @@ public final class MediaServerService extends Service {
 
     private void scheduleIdleCheckIfNeeded() {
         mainHandler.removeCallbacks(idleCheckRunnable);
-        if (serverRunning && config.getIdleTimeoutMinutes() > 0 && hasRunningProtocol()) {
+        if (serverRunning && activeIdleTimeoutMinutes > 0 && hasRunningProtocol()) {
             mainHandler.postDelayed(idleCheckRunnable, IDLE_CHECK_INTERVAL_MS);
         }
     }
@@ -657,11 +695,11 @@ public final class MediaServerService extends Service {
                 .setContentIntent(contentPi);
 
         if (includeStopAction) {
-            Intent stopIntent = new Intent(this, MediaServerService.class).setAction(ACTION_STOP);
+            Intent stopIntent = new Intent(this, MediaServerService.class).setAction(ACTION_STOP_AND_EXIT);
             PendingIntent stopPi = PendingIntent.getService(
                     this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
             );
-            builder.addAction(0, getString(R.string.action_stop), stopPi);
+            builder.addAction(0, getString(R.string.action_stop_and_exit), stopPi);
         }
 
         return builder.build();

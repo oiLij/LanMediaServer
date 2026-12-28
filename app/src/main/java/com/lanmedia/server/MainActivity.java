@@ -551,9 +551,30 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         MaterialSwitch dlnaShowFoldersSwitch = view.findViewById(R.id.dlnaShowFoldersSwitch);
         TextView dlnaCategoriesError = view.findViewById(R.id.dlnaCategoriesError);
         ChipGroup idleTimeoutChipGroup = view.findViewById(R.id.idleTimeoutChipGroup);
+        TextInputLayout idleTimeoutInput = view.findViewById(R.id.idleTimeoutInput);
+        TextInputEditText idleTimeoutEditText = view.findViewById(R.id.idleTimeoutEditText);
 
         nameInput.setText(config.getServerName());
-        idleTimeoutChipGroup.check(idleTimeoutToChipId(config.getIdleTimeoutMinutes()));
+        int savedIdleTimeout = config.getIdleTimeoutMinutes();
+        int initialIdleChip = idleTimeoutToChipId(savedIdleTimeout);
+        boolean isCustomIdle = initialIdleChip == R.id.chipIdleCustom;
+        idleTimeoutChipGroup.check(initialIdleChip);
+        idleTimeoutInput.setVisibility(isCustomIdle ? View.VISIBLE : View.GONE);
+        idleTimeoutInput.setError(null);
+        if (isCustomIdle) {
+            String customText = String.valueOf(savedIdleTimeout);
+            idleTimeoutEditText.setText(customText);
+            idleTimeoutEditText.setSelection(customText.length());
+        } else {
+            idleTimeoutEditText.setText("");
+        }
+        idleTimeoutChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            boolean customSelected = !checkedIds.isEmpty() && checkedIds.get(0) == R.id.chipIdleCustom;
+            idleTimeoutInput.setVisibility(customSelected ? View.VISIBLE : View.GONE);
+            if (!customSelected) {
+                idleTimeoutInput.setError(null);
+            }
+        });
         if (BuildConfig.ENABLE_FTP) {
             ftpPortSection.setVisibility(View.VISIBLE);
             int savedFtpPort = config.getFtpPort();
@@ -702,6 +723,25 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                 }
             }
 
+            int idleTimeoutMinutes = config.getIdleTimeoutMinutes();
+            Integer presetIdleTimeout = chipIdToIdleTimeout(idleTimeoutChipGroup.getCheckedChipId());
+            if (presetIdleTimeout != null) {
+                idleTimeoutInput.setError(null);
+                idleTimeoutMinutes = presetIdleTimeout;
+            } else {
+                String idleStr = idleTimeoutEditText.getText() != null
+                        ? idleTimeoutEditText.getText().toString().trim()
+                        : "";
+                Integer parsedIdle = parseValidIdleTimeout(idleStr);
+                if (parsedIdle == null) {
+                    idleTimeoutInput.setError(getString(R.string.err_invalid_idle_timeout));
+                    valid = false;
+                } else {
+                    idleTimeoutInput.setError(null);
+                    idleTimeoutMinutes = parsedIdle;
+                }
+            }
+
             if (!valid) {
                 return;
             }
@@ -718,7 +758,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             }
 
             config.setServerName(name.isEmpty() ? ServerConfig.DEFAULT_SERVER_NAME : name);
-            config.setIdleTimeoutMinutes(chipIdToIdleTimeout(idleTimeoutChipGroup.getCheckedChipId()));
+            config.setIdleTimeoutMinutes(idleTimeoutMinutes);
             if (BuildConfig.ENABLE_FTP) {
                 config.setFtpPort(ftpPort);
                 config.setFtpShowVideos(ftpShowVideos);
@@ -813,6 +853,9 @@ public final class MainActivity extends AppCompatActivity implements ServerState
     }
 
     private static int idleTimeoutToChipId(int minutes) {
+        if (minutes == 0) {
+            return R.id.chipIdleOff;
+        }
         if (minutes == 30) {
             return R.id.chipIdle30;
         }
@@ -822,10 +865,13 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         if (minutes == 120) {
             return R.id.chipIdle120;
         }
-        return R.id.chipIdleOff;
+        return R.id.chipIdleCustom;
     }
 
-    private static int chipIdToIdleTimeout(int chipId) {
+    private static Integer chipIdToIdleTimeout(int chipId) {
+        if (chipId == R.id.chipIdleOff) {
+            return 0;
+        }
         if (chipId == R.id.chipIdle30) {
             return 30;
         }
@@ -835,7 +881,17 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         if (chipId == R.id.chipIdle120) {
             return 120;
         }
-        return 0;
+        return null;
+    }
+
+    private static Integer parseValidIdleTimeout(String raw) {
+        try {
+            int minutes = Integer.parseInt(raw);
+            return (minutes >= ServerConfig.IDLE_TIMEOUT_MIN_MINUTES
+                    && minutes <= ServerConfig.IDLE_TIMEOUT_MAX_MINUTES) ? minutes : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private static Integer parseValidPort(String raw) {

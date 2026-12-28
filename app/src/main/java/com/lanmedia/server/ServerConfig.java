@@ -17,6 +17,8 @@ public final class ServerConfig {
     public static final int PASV_PORT_MAX = 2140;
     public static final String DEFAULT_SERVER_NAME = "LAN Media Server";
     public static final int DEFAULT_IDLE_TIMEOUT_MINUTES = 0;
+    public static final int IDLE_TIMEOUT_MIN_MINUTES = 1;
+    public static final int IDLE_TIMEOUT_MAX_MINUTES = 1440;
 
     private static final String PREFS_NAME = "lan_media_server_prefs";
     private static final String KEY_PORT = "ftp_port";
@@ -176,8 +178,9 @@ public final class ServerConfig {
         prefs.edit().putInt(KEY_IDLE_TIMEOUT_MINUTES, safe).apply();
     }
 
-    private static boolean isValidIdleTimeout(int minutes) {
-        return minutes == 0 || minutes == 30 || minutes == 60 || minutes == 120;
+    public static boolean isValidIdleTimeout(int minutes) {
+        return minutes == 0
+                || (minutes >= IDLE_TIMEOUT_MIN_MINUTES && minutes <= IDLE_TIMEOUT_MAX_MINUTES);
     }
 
     public List<String> getSharedFolders() {
