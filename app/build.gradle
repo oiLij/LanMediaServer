@@ -10,7 +10,7 @@ android {
         applicationId "com.lanmedia.server"
         minSdk 26
         targetSdk 36
-        versionCode 1
+        versionCode (System.getenv("GITHUB_RUN_NUMBER")?.toInteger() ?: 1)
         versionName "0.1.0"
     }
 
@@ -42,13 +42,27 @@ android {
         }
     }
 
+    def signingKeystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+    def hasReleaseSigning = signingKeystorePath != null && !signingKeystorePath.trim().isEmpty() && file(signingKeystorePath).exists()
+
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile file(signingKeystorePath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             minifyEnabled false
             shrinkResources false
         }
         release {
-            signingConfig signingConfigs.debug
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
