@@ -26,7 +26,6 @@ final class FtpSession implements Runnable {
 
     private final FtpServer server;
     private final Socket controlSocket;
-    private final VirtualFileSystem vfs;
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
     private InputStream rawControlIn;
@@ -40,10 +39,9 @@ final class FtpSession implements Runnable {
     private String cwd = "/";
     private long restOffset = 0L;
 
-    FtpSession(FtpServer server, Socket controlSocket, VirtualFileSystem vfs) {
+    FtpSession(FtpServer server, Socket controlSocket) {
         this.server = server;
         this.controlSocket = controlSocket;
-        this.vfs = vfs;
     }
 
     @Override
@@ -223,6 +221,7 @@ final class FtpSession implements Runnable {
     }
 
     private void handleCwd(String arg) throws IOException {
+        VirtualFileSystem vfs = server.getVfs();
         String targetPath = vfs.normalizePath(cwd, arg);
         VirtualFileSystem.Entry entry = vfs.resolve(targetPath);
         if (entry != null && entry.isDirectory) {
@@ -272,19 +271,27 @@ final class FtpSession implements Runnable {
     }
 
     private void handleSize(String arg) throws IOException {
+        VirtualFileSystem vfs = server.getVfs();
+        FtpServer.FtpFilter filter = server.getFilter();
         String targetPath = vfs.normalizePath(cwd, arg);
         VirtualFileSystem.Entry entry = vfs.resolve(targetPath);
         if (entry == null || entry.isDirectory) {
             send("550 File not found or is a directory");
             return;
         }
+        if (!filter.matchesFile(entry.displayName)) {
+            send("550 File not found");
+            return;
+        }
         send("213 " + entry.size);
     }
 
     private void handleMdtm(String arg) throws IOException {
+        VirtualFileSystem vfs = server.getVfs();
+        FtpServer.FtpFilter filter = server.getFilter();
         String targetPath = vfs.normalizePath(cwd, arg);
         VirtualFileSystem.Entry entry = vfs.resolve(targetPath);
-        if (entry == null) {
+        if (entry == null || (!entry.isDirectory && !filter.matchesFile(entry.displayName))) {
             send("550 File not found");
             return;
         }
@@ -292,10 +299,16 @@ final class FtpSession implements Runnable {
     }
 
     private void handleMlst(String arg) throws IOException {
+        VirtualFileSystem vfs = server.getVfs();
+        FtpServer.FtpFilter filter = server.getFilter();
         String targetPath = vfs.normalizePath(cwd, arg);
         VirtualFileSystem.Entry entry = vfs.resolve(targetPath);
         if (entry == null) {
             send("550 Path not found");
+            return;
+        }
+        if (!entry.isDirectory && !filter.matchesFile(entry.displayName)) {
+            send("550 File not found");
             return;
         }
         String factLine = formatMlsxEntry(entry, entry.virtualPath);
@@ -309,6 +322,8 @@ final class FtpSession implements Runnable {
     }
 
     private void handleDirectoryTransfer(String rawArg, ListingMode mode) throws IOException {
+        VirtualFileSystem vfs = server.getVfs();
+        FtpServer.FtpFilter filter = server.getFilter();
         String cleanArg = stripListFlags(rawArg);
         String targetPath = vfs.normalizePath(cwd, cleanArg);
         VirtualFileSystem.Entry target = vfs.resolve(targetPath);
@@ -326,7 +341,13 @@ final class FtpSession implements Runnable {
                 send("550 Failed to list directory");
                 return;
             }
+            entries = filter.filterEntries(entries, "/".equals(target.virtualPath));
         } else {
+            if (!filter.matchesFile(target.displayName)) {
+                closeDataChannel();
+                send("550 File not found");
+                return;
+            }
             entries = java.util.Collections.singletonList(target);
         }
 
@@ -364,9 +385,12 @@ final class FtpSession implements Runnable {
         long startOffset = restOffset;
         restOffset = 0L;
 
+        VirtualFileSystem vfs = server.getVfs();
+        FtpServer.FtpFilter filter = server.getFilter();
         String targetPath = vfs.normalizePath(cwd, arg);
         VirtualFileSystem.Entry entry = vfs.resolve(targetPath);
-        if (entry == null || entry.isDirectory || entry.realFile == null) {
+        if (entry == null || entry.isDirectory || entry.realFile == null
+                || !filter.matchesFile(entry.displayName)) {
             closeDataChannel();
             send("550 File not found");
             return;

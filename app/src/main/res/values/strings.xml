@@ -25,6 +25,11 @@
 
     <string name="label_protocol_ftp">FTP</string>
     <string name="label_protocol_dlna">DLNA</string>
+    <string name="label_ftp_content">FTP Content</string>
+    <string name="label_ftp_videos">Videos</string>
+    <string name="label_ftp_music">Music</string>
+    <string name="label_ftp_pictures">Pictures</string>
+    <string name="label_ftp_other">Other Files</string>
     <string name="label_dlna_content">DLNA Content</string>
     <string name="label_dlna_videos">Videos</string>
     <string name="label_dlna_music">Music</string>
@@ -46,6 +51,7 @@
     <string name="err_invalid_port">Enter a port between 1024 and 65535</string>
     <string name="err_ports_collide">FTP and DLNA ports must be different</string>
     <string name="err_no_protocol">Enable FTP or DLNA before starting</string>
+    <string name="err_ftp_no_category">Select at least one FTP content category</string>
     <string name="err_dlna_no_category">Select at least one DLNA content category</string>
     <string name="err_empty_path">Enter a folder path</string>
 

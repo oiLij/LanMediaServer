@@ -185,11 +185,18 @@ public final class MediaServerService extends Service {
             acquireMulticastLock();
 
             if (BuildConfig.ENABLE_FTP && enableFtp) {
+                FtpServer.FtpFilter ftpFilter = new FtpServer.FtpFilter(
+                        config.isFtpShowVideos(),
+                        config.isFtpShowMusic(),
+                        config.isFtpShowPictures(),
+                        config.isFtpShowOther()
+                );
                 FtpServer server = new FtpServer(
                         ftpPort,
                         ServerConfig.PASV_PORT_MIN,
                         ServerConfig.PASV_PORT_MAX,
                         vfs,
+                        ftpFilter,
                         activityCallback
                 );
                 server.start();
@@ -250,6 +257,12 @@ public final class MediaServerService extends Service {
             FtpServer currentFtp = ftpServer;
             if (currentFtp != null) {
                 currentFtp.updateVfs(vfs);
+                currentFtp.updateFilter(new FtpServer.FtpFilter(
+                        config.isFtpShowVideos(),
+                        config.isFtpShowMusic(),
+                        config.isFtpShowPictures(),
+                        config.isFtpShowOther()
+                ));
             }
         }
         if (BuildConfig.ENABLE_DLNA) {

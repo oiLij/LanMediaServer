@@ -22,6 +22,10 @@ public final class ServerConfig {
     private static final String KEY_PORT = "ftp_port";
     private static final String KEY_DLNA_PORT = "dlna_port";
     private static final String KEY_FTP_ENABLED = "ftp_enabled";
+    private static final String KEY_FTP_SHOW_VIDEOS = "ftp_show_videos";
+    private static final String KEY_FTP_SHOW_MUSIC = "ftp_show_music";
+    private static final String KEY_FTP_SHOW_PICTURES = "ftp_show_pictures";
+    private static final String KEY_FTP_SHOW_OTHER = "ftp_show_other";
     private static final String KEY_DLNA_ENABLED = "dlna_enabled";
     private static final String KEY_DLNA_SHOW_VIDEOS = "dlna_show_videos";
     private static final String KEY_DLNA_SHOW_MUSIC = "dlna_show_music";
@@ -65,6 +69,38 @@ public final class ServerConfig {
 
     public void setFtpEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_FTP_ENABLED, enabled).apply();
+    }
+
+    public boolean isFtpShowVideos() {
+        return prefs.getBoolean(KEY_FTP_SHOW_VIDEOS, true);
+    }
+
+    public void setFtpShowVideos(boolean show) {
+        prefs.edit().putBoolean(KEY_FTP_SHOW_VIDEOS, show).apply();
+    }
+
+    public boolean isFtpShowMusic() {
+        return prefs.getBoolean(KEY_FTP_SHOW_MUSIC, true);
+    }
+
+    public void setFtpShowMusic(boolean show) {
+        prefs.edit().putBoolean(KEY_FTP_SHOW_MUSIC, show).apply();
+    }
+
+    public boolean isFtpShowPictures() {
+        return prefs.getBoolean(KEY_FTP_SHOW_PICTURES, true);
+    }
+
+    public void setFtpShowPictures(boolean show) {
+        prefs.edit().putBoolean(KEY_FTP_SHOW_PICTURES, show).apply();
+    }
+
+    public boolean isFtpShowOther() {
+        return prefs.getBoolean(KEY_FTP_SHOW_OTHER, true);
+    }
+
+    public void setFtpShowOther(boolean show) {
+        prefs.edit().putBoolean(KEY_FTP_SHOW_OTHER, show).apply();
     }
 
     public boolean isDlnaEnabled() {

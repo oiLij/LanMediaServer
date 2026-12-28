@@ -1,10 +1,18 @@
 package com.lanmedia.server;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -14,10 +22,142 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class FtpServer {
+    public static final class FtpFilter {
+        public static final FtpFilter ALLOW_ALL = new FtpFilter(true, true, true, true);
+
+        private static final Set<String> VIDEO_AND_SUBTITLE_EXTENSIONS = new HashSet<>(Arrays.asList(
+                ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts", ".m2ts",
+                ".flv", ".wmv", ".3gp", ".mpg", ".mpeg",
+                ".srt", ".vtt", ".ass", ".ssa", ".sub", ".idx"
+        ));
+
+        private static final Set<String> MUSIC_AND_LYRICS_EXTENSIONS = new HashSet<>(Arrays.asList(
+                ".mp3", ".flac", ".wav", ".aac", ".m4a", ".ogg", ".opus",
+                ".wma", ".alac", ".aiff",
+                ".lrc"
+        ));
+
+        private static final Set<String> PICTURE_EXTENSIONS = new HashSet<>(Arrays.asList(
+                ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif", ".avif"
+        ));
+
+        public final boolean showVideos;
+        public final boolean showMusic;
+        public final boolean showPictures;
+        public final boolean showOther;
+        private final boolean allowAll;
+
+        public FtpFilter(boolean showVideos, boolean showMusic, boolean showPictures, boolean showOther) {
+            this.showVideos = showVideos;
+            this.showMusic = showMusic;
+            this.showPictures = showPictures;
+            this.showOther = showOther;
+            this.allowAll = showVideos && showMusic && showPictures && showOther;
+        }
+
+        public boolean isAllowAll() {
+            return allowAll;
+        }
+
+        public boolean matchesFile(String fileName) {
+            if (allowAll) {
+                return true;
+            }
+            if (fileName == null || fileName.isEmpty() || fileName.startsWith(".")) {
+                return false;
+            }
+            String ext = extractExtension(fileName);
+            if (VIDEO_AND_SUBTITLE_EXTENSIONS.contains(ext)) {
+                return showVideos;
+            }
+            if (MUSIC_AND_LYRICS_EXTENSIONS.contains(ext)) {
+                return showMusic;
+            }
+            if (PICTURE_EXTENSIONS.contains(ext)) {
+                return showPictures;
+            }
+            return showOther;
+        }
+
+        public List<VirtualFileSystem.Entry> filterEntries(
+                List<VirtualFileSystem.Entry> entries,
+                boolean isRootListing
+        ) {
+            if (allowAll || entries == null || entries.isEmpty()) {
+                return entries;
+            }
+            List<VirtualFileSystem.Entry> filtered = new ArrayList<>(entries.size());
+            for (VirtualFileSystem.Entry entry : entries) {
+                if (entry.isDirectory) {
+                    if (!isRootListing && entry.displayName.startsWith(".")) {
+                        continue;
+                    }
+                    if (hasMatchingFile(entry.realFile)) {
+                        filtered.add(entry);
+                    }
+                } else if (matchesFile(entry.displayName)) {
+                    filtered.add(entry);
+                }
+            }
+            return filtered;
+        }
+
+        public boolean hasMatchingFile(File dir) {
+            if (allowAll) {
+                return true;
+            }
+            if (dir == null || !dir.isDirectory() || !dir.canRead()) {
+                return false;
+            }
+            Deque<File> stack = new ArrayDeque<>();
+            Set<String> visited = new HashSet<>();
+            stack.push(dir);
+            while (!stack.isEmpty()) {
+                File current = stack.pop();
+                String canonical;
+                try {
+                    canonical = current.getCanonicalPath();
+                } catch (IOException e) {
+                    continue;
+                }
+                if (!visited.add(canonical)) {
+                    continue;
+                }
+                File[] children = current.listFiles();
+                if (children == null) {
+                    continue;
+                }
+                for (File child : children) {
+                    String name = child.getName();
+                    if (name.startsWith(".")) {
+                        continue;
+                    }
+                    if (child.isFile()) {
+                        if (child.canRead() && matchesFile(name)) {
+                            return true;
+                        }
+                    } else if (child.isDirectory() && child.canRead()) {
+                        stack.push(child);
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static String extractExtension(String name) {
+            int dot = name.lastIndexOf('.');
+            if (dot <= 0 || dot == name.length() - 1) {
+                return "";
+            }
+            return name.substring(dot).toLowerCase(Locale.US);
+        }
+    }
+
     private final int controlPort;
     private final int pasvMinPort;
     private final int pasvMaxPort;
     private final AtomicReference<VirtualFileSystem> vfsRef;
+    private final AtomicReference<FtpFilter> filterRef;
     private volatile Runnable activityCallback;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -29,7 +169,7 @@ public final class FtpServer {
     private ExecutorService clientExecutor;
 
     public FtpServer(int controlPort, int pasvMinPort, int pasvMaxPort, VirtualFileSystem vfs) {
-        this(controlPort, pasvMinPort, pasvMaxPort, vfs, null);
+        this(controlPort, pasvMinPort, pasvMaxPort, vfs, FtpFilter.ALLOW_ALL, null);
     }
 
     public FtpServer(
@@ -39,10 +179,22 @@ public final class FtpServer {
             VirtualFileSystem vfs,
             Runnable activityCallback
     ) {
+        this(controlPort, pasvMinPort, pasvMaxPort, vfs, FtpFilter.ALLOW_ALL, activityCallback);
+    }
+
+    public FtpServer(
+            int controlPort,
+            int pasvMinPort,
+            int pasvMaxPort,
+            VirtualFileSystem vfs,
+            FtpFilter filter,
+            Runnable activityCallback
+    ) {
         this.controlPort = controlPort;
         this.pasvMinPort = pasvMinPort;
         this.pasvMaxPort = pasvMaxPort;
         this.vfsRef = new AtomicReference<>(vfs);
+        this.filterRef = new AtomicReference<>(filter != null ? filter : FtpFilter.ALLOW_ALL);
         this.activityCallback = activityCallback;
     }
 
@@ -50,6 +202,18 @@ public final class FtpServer {
         if (newVfs != null) {
             vfsRef.set(newVfs);
         }
+    }
+
+    public void updateFilter(FtpFilter newFilter) {
+        filterRef.set(newFilter != null ? newFilter : FtpFilter.ALLOW_ALL);
+    }
+
+    VirtualFileSystem getVfs() {
+        return vfsRef.get();
+    }
+
+    public FtpFilter getFilter() {
+        return filterRef.get();
     }
 
     public void setActivityCallback(Runnable activityCallback) {
@@ -157,7 +321,7 @@ public final class FtpServer {
                 }
                 client.setTcpNoDelay(true);
                 client.setSoTimeout(300_000);
-                FtpSession session = new FtpSession(this, client, vfsRef.get());
+                FtpSession session = new FtpSession(this, client);
                 activeSessions.add(session);
                 notifyActivity();
                 clientExecutor.execute(session);

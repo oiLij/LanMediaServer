@@ -536,6 +536,11 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         ChipGroup ftpPortChipGroup = view.findViewById(R.id.ftpPortChipGroup);
         TextInputLayout ftpPortLayout = view.findViewById(R.id.ftpPortInputLayout);
         TextInputEditText ftpPortInput = view.findViewById(R.id.ftpPortInput);
+        MaterialSwitch ftpShowVideosSwitch = view.findViewById(R.id.ftpShowVideosSwitch);
+        MaterialSwitch ftpShowMusicSwitch = view.findViewById(R.id.ftpShowMusicSwitch);
+        MaterialSwitch ftpShowPicturesSwitch = view.findViewById(R.id.ftpShowPicturesSwitch);
+        MaterialSwitch ftpShowOtherSwitch = view.findViewById(R.id.ftpShowOtherSwitch);
+        TextView ftpCategoriesError = view.findViewById(R.id.ftpCategoriesError);
         View dlnaSettingsSection = view.findViewById(R.id.dlnaSettingsSection);
         ChipGroup dlnaPortChipGroup = view.findViewById(R.id.dlnaPortChipGroup);
         TextInputLayout dlnaPortLayout = view.findViewById(R.id.dlnaPortInputLayout);
@@ -563,6 +568,21 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                     ftpPortLayout.setError(null);
                 }
             });
+            ftpShowVideosSwitch.setChecked(config.isFtpShowVideos());
+            ftpShowMusicSwitch.setChecked(config.isFtpShowMusic());
+            ftpShowPicturesSwitch.setChecked(config.isFtpShowPictures());
+            ftpShowOtherSwitch.setChecked(config.isFtpShowOther());
+            ftpCategoriesError.setVisibility(View.GONE);
+
+            CompoundButton.OnCheckedChangeListener clearFtpCategoryError = (buttonView, isChecked) -> {
+                if (isChecked) {
+                    ftpCategoriesError.setVisibility(View.GONE);
+                }
+            };
+            ftpShowVideosSwitch.setOnCheckedChangeListener(clearFtpCategoryError);
+            ftpShowMusicSwitch.setOnCheckedChangeListener(clearFtpCategoryError);
+            ftpShowPicturesSwitch.setOnCheckedChangeListener(clearFtpCategoryError);
+            ftpShowOtherSwitch.setOnCheckedChangeListener(clearFtpCategoryError);
         } else {
             ftpPortSection.setVisibility(View.GONE);
         }
@@ -612,6 +632,10 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
             int ftpPort = config.getFtpPort();
             int dlnaPort = config.getDlnaPort();
+            boolean ftpShowVideos = config.isFtpShowVideos();
+            boolean ftpShowMusic = config.isFtpShowMusic();
+            boolean ftpShowPictures = config.isFtpShowPictures();
+            boolean ftpShowOther = config.isFtpShowOther();
             boolean showVideos = config.isDlnaShowVideos();
             boolean showMusic = config.isDlnaShowMusic();
             boolean showPictures = config.isDlnaShowPictures();
@@ -633,6 +657,18 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                         ftpPortLayout.setError(null);
                         ftpPort = parsedFtp;
                     }
+                }
+
+                ftpShowVideos = ftpShowVideosSwitch.isChecked();
+                ftpShowMusic = ftpShowMusicSwitch.isChecked();
+                ftpShowPictures = ftpShowPicturesSwitch.isChecked();
+                ftpShowOther = ftpShowOtherSwitch.isChecked();
+                if (!ftpShowVideos && !ftpShowMusic && !ftpShowPictures && !ftpShowOther) {
+                    ftpCategoriesError.setVisibility(View.VISIBLE);
+                    Toast.makeText(this, R.string.err_ftp_no_category, Toast.LENGTH_SHORT).show();
+                    valid = false;
+                } else {
+                    ftpCategoriesError.setVisibility(View.GONE);
                 }
             }
 
@@ -685,6 +721,10 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             config.setIdleTimeoutMinutes(chipIdToIdleTimeout(idleTimeoutChipGroup.getCheckedChipId()));
             if (BuildConfig.ENABLE_FTP) {
                 config.setFtpPort(ftpPort);
+                config.setFtpShowVideos(ftpShowVideos);
+                config.setFtpShowMusic(ftpShowMusic);
+                config.setFtpShowPictures(ftpShowPictures);
+                config.setFtpShowOther(ftpShowOther);
             }
             if (BuildConfig.ENABLE_DLNA) {
                 config.setDlnaPort(dlnaPort);
@@ -693,6 +733,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                 config.setDlnaShowPictures(showPictures);
                 config.setDlnaShowFolders(showFolders);
             }
+            sendRescanIfRunning();
             renderState(ServerState.getLastState());
             dialog.dismiss();
         }));
