@@ -45,10 +45,13 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle assembleFullRelease --stacktrace
 
+      - name: Rename release APK
+        run: mv app/build/outputs/apk/full/release/app-full-release.apk app/build/outputs/apk/full/release/LAN-Media-Server.apk
+
       - name: Upload Full Release APK
         uses: actions/upload-artifact@v7
         with:
           name: app-full-release
-          path: app/build/outputs/apk/full/release/app-full-release.apk
+          path: app/build/outputs/apk/full/release/LAN-Media-Server.apk
           archive: false
           if-no-files-found: error
