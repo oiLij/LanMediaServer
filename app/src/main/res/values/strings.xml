@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_subtitle">FTP &amp; DLNA local media server</string>
+    <string name="subtitle_ftp">FTP &amp; mDNS local sharing</string>
+    <string name="subtitle_dlna">DLNA / UPnP local streaming</string>
+    <string name="subtitle_full">FTP &amp; DLNA local media server</string>
+    <string name="notif_channel_name">LAN Media Server</string>
+
+    <string name="status_stopped">STOPPED</string>
+    <string name="status_starting">STARTING</string>
+    <string name="status_running">RUNNING</string>
+    <string name="status_error">ERROR</string>
+
+    <string name="action_start_server">Start Server</string>
+    <string name="action_stop_server">Stop Server</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_stop_and_exit">Stop &amp; Exit</string>
+    <string name="action_browse">Browse</string>
+    <string name="action_path">Path</string>
+    <string name="action_add_path">Add Path</string>
+    <string name="action_save">Save</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_up">Up</string>
+    <string name="action_select_folder">Select This Folder</string>
+    <string name="action_open_settings">Open Settings</string>
+
+    <string name="label_protocol_ftp">FTP</string>
+    <string name="label_protocol_dlna">DLNA</string>
+    <string name="label_ftp_content">FTP Content</string>
+    <string name="label_ftp_videos">Videos</string>
+    <string name="label_ftp_music">Music</string>
+    <string name="label_ftp_pictures">Pictures</string>
+    <string name="label_ftp_other">Other Files</string>
+    <string name="label_dlna_content">DLNA Content</string>
+    <string name="label_dlna_videos">Videos</string>
+    <string name="label_dlna_music">Music</string>
+    <string name="label_dlna_pictures">Pictures</string>
+    <string name="label_dlna_folders">Folders</string>
+
+    <string name="title_server_settings">Server Settings</string>
+    <string name="title_browse_folder">Browse Folder</string>
+    <string name="cd_server_settings">Server settings</string>
+    <string name="cd_copy_url">Copy URL</string>
+
+    <string name="hint_server_name">Server Name (mDNS / DLNA)</string>
+    <string name="label_ftp_port">FTP Port</string>
+    <string name="label_dlna_port">DLNA Port</string>
+    <string name="port_custom">Custom</string>
+    <string name="hint_ftp_port">FTP Port (1024-65535)</string>
+    <string name="hint_dlna_port">DLNA Port (1024-65535)</string>
+    <string name="hint_folder_path">Folder path</string>
+    <string name="err_invalid_port">Enter a port between 1024 and 65535</string>
+    <string name="err_ports_collide">FTP and DLNA ports must be different</string>
+    <string name="err_no_protocol">Enable FTP or DLNA before starting</string>
+    <string name="err_ftp_no_category">Select at least one FTP content category</string>
+    <string name="err_dlna_no_category">Select at least one DLNA content category</string>
+    <string name="err_empty_path">Enter a folder path</string>
+
+    <string name="section_shared_folders">Shared Folders</string>
+    <string name="section_permissions">Permissions</string>
+    <string name="folder_count_format">%1$d</string>
+
+    <string name="discovery_ftp_format">mDNS: %1$s (_ftp._tcp)</string>
+    <string name="discovery_dlna_format">SSDP/UPnP: %1$s (MediaServer:1)</string>
+    <string name="discovery_full_format">mDNS &amp; SSDP: %1$s</string>
+    <string name="endpoint_ftp_format">ftp://%1$s:%2$d</string>
+    <string name="endpoint_dlna_format">http://%1$s:%2$d/device.xml</string>
+    <string name="msg_server_idle_ftp">Server is stopped. Start to publish FTP and mDNS.</string>
+    <string name="msg_server_idle_dlna">Server is stopped. Start to publish DLNA and SSDP.</string>
+    <string name="msg_server_idle_full">Server is stopped. Start to publish enabled protocols.</string>
+    <string name="msg_no_lan_ip_ports">Running (%1$s) — no active LAN/hotspot IPv4 found</string>
+    <string name="msg_copied">Copied %1$s</string>
+    <string name="msg_no_folders">No folders added yet. Use Browse or Path above.</string>
+    <string name="msg_folder_inaccessible">Folder not found or inaccessible</string>
+    <string name="msg_permissions_hint">Grant these once for reliable storage access and background uptime.</string>
+    <string name="msg_browse_needs_storage">All Files Access is required to browse device folders in-app.</string>
+    <string name="msg_browser_empty">No subfolders here.</string>
+    <string name="msg_browser_unreadable">Cannot read this directory.</string>
+    <string name="volume_internal">Internal storage</string>
+    <string name="volume_external_fallback">External (%1$s)</string>
+    <string name="settings_disabled_running">Stop the server to change settings.</string>
+
+    <string name="perm_storage_grant">Grant All Files Access</string>
+    <string name="perm_storage_granted">Storage Access Granted</string>
+    <string name="perm_battery_grant">Ignore Battery Optimizations</string>
+    <string name="perm_battery_granted">Battery Optimization Ignored</string>
+
+    <string name="cd_rescan_library">Rescan library</string>
+    <string name="msg_library_rescanned">Library rescanned</string>
+
+    <string name="clients_idle">Idle</string>
+    <string name="clients_active_short">%1$d active</string>
+    <string name="clients_ftp_only">%1$d FTP</string>
+    <string name="clients_dlna_only">%1$d DLNA</string>
+    <string name="clients_both">%1$d FTP \u2022 %2$d DLNA</string>
+    <string name="tile_starting">Starting\u2026</string>
+    <string name="tile_stopped">Stopped</string>
+
+    <string name="browser_counts_empty">Empty</string>
+    <string name="browser_counts_unreadable">Unreadable</string>
+    <string name="browser_count_folder_one">1 folder</string>
+    <string name="browser_count_folder_many">%1$d folders</string>
+    <string name="browser_count_file_one">1 file</string>
+    <string name="browser_count_file_many">%1$d files</string>
+
+    <string name="label_idle_timeout">Auto-Stop When Idle</string>
+    <string name="idle_timeout_off">Off</string>
+    <string name="idle_timeout_30m">30m</string>
+    <string name="idle_timeout_1h">1h</string>
+    <string name="idle_timeout_2h">2h</string>
+    <string name="idle_timeout_custom">Custom</string>
+    <string name="hint_idle_timeout_custom">Custom minutes (1-1440)</string>
+    <string name="err_invalid_idle_timeout">Enter minutes between 1 and 1440</string>
+</resources>

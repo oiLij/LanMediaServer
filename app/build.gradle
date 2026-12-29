@@ -1,0 +1,84 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.lanmedia.server'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.lanmedia.server"
+        minSdk 26
+        targetSdk 36
+        versionCode (System.getenv("GITHUB_RUN_NUMBER")?.toInteger() ?: 1)
+        versionName "0.1.0"
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "protocol"
+    productFlavors {
+        ftp {
+            dimension "protocol"
+            applicationIdSuffix ".ftp"
+            buildConfigField "boolean", "ENABLE_FTP", "true"
+            buildConfigField "boolean", "ENABLE_DLNA", "false"
+            resValue "string", "app_name", "LAN Media FTP"
+        }
+        dlna {
+            dimension "protocol"
+            applicationIdSuffix ".dlna"
+            buildConfigField "boolean", "ENABLE_FTP", "false"
+            buildConfigField "boolean", "ENABLE_DLNA", "true"
+            resValue "string", "app_name", "LAN Media DLNA"
+        }
+        full {
+            dimension "protocol"
+            buildConfigField "boolean", "ENABLE_FTP", "true"
+            buildConfigField "boolean", "ENABLE_DLNA", "true"
+            resValue "string", "app_name", "LAN Media Server"
+        }
+    }
+
+    def signingKeystorePath = System.getenv("SIGNING_KEYSTORE_PATH")
+    def hasReleaseSigning = signingKeystorePath != null && !signingKeystorePath.trim().isEmpty() && file(signingKeystorePath).exists()
+
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                storeFile file(signingKeystorePath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+            shrinkResources false
+        }
+        release {
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'org.jmdns:jmdns:3.6.5'
+    implementation 'org.slf4j:slf4j-nop:2.0.16'
+}
