@@ -32,3 +32,6 @@ Builds are signed with a persistent release key and auto-incremented `versionCod
 
 ## Build (CI)
 APKs are built via GitHub Actions (`.github/workflows/build.yml`) using `gradle assembleFullRelease` on feature branches or manual `workflow_dispatch` runs (`main` pushes are ignored).
+
+## License
+Licensed under the [MIT License](LICENSE).
