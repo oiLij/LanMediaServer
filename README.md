@@ -7,6 +7,20 @@ Get the latest signed APK from [Releases](https://github.com/oiLij/LanMediaServe
 
 Builds are signed with a persistent release key and auto-incremented `versionCode`, so future releases install cleanly as in-place **Updates** without wiping saved folders or settings.
 
+## Screenshots
+<p align="center">
+  <img src="screenshots/home-empty.jpg" width="240" alt="Home screen - Stopped before selecting folders">
+  <img src="screenshots/home-stopped.jpg" width="240" alt="Home screen - Stopped">
+  <img src="screenshots/home-running.jpg" width="240" alt="Home screen - Running">
+</p>
+<p align="center">
+  <img src="screenshots/settings-ftp.png" width="240" alt="Server settings - FTP">
+  <img src="screenshots/settings-dlna.png" width="240" alt="Server settings - DLNA and idle timer">
+</p>
+<p align="center">
+  <img src="screenshots/notification.jpg" width="380" alt="Notification with Stop & Exit action">
+</p>
+
 ## Features
 - **FTP Server + mDNS Discovery:** Pure-Java FTP server with local service advertisement for fast access from VLC, Kodi, file managers, and desktop clients.
 - **DLNA / UPnP Server:** Pure-Java SSDP/SOAP engine with HTTP Range seeking and MiniDLNA-style **All**, **Recently Added**, and **Folders** views.
