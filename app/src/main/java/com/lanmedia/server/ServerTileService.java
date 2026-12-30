@@ -46,7 +46,7 @@ public final class ServerTileService extends TileService {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             if (isRunning) {
-                int total = state.activeFtpClients + state.activeDlnaStreams;
+                int total = state.activeFtpClients + state.activeDlnaStreams + state.activeWebDavClients;
                 tile.setSubtitle(total > 0
                         ? getString(R.string.clients_active_short, total)
                         : getString(R.string.clients_idle));

@@ -6,13 +6,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Deque;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -25,131 +19,42 @@ public final class FtpServer {
     public static final class FtpFilter {
         public static final FtpFilter ALLOW_ALL = new FtpFilter(true, true, true, true);
 
-        private static final Set<String> VIDEO_AND_SUBTITLE_EXTENSIONS = new HashSet<>(Arrays.asList(
-                ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts", ".m2ts",
-                ".flv", ".wmv", ".3gp", ".mpg", ".mpeg",
-                ".srt", ".vtt", ".ass", ".ssa", ".sub", ".idx"
-        ));
-
-        private static final Set<String> MUSIC_AND_LYRICS_EXTENSIONS = new HashSet<>(Arrays.asList(
-                ".mp3", ".flac", ".wav", ".aac", ".m4a", ".ogg", ".opus",
-                ".wma", ".alac", ".aiff",
-                ".lrc"
-        ));
-
-        private static final Set<String> PICTURE_EXTENSIONS = new HashSet<>(Arrays.asList(
-                ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif", ".avif"
-        ));
-
         public final boolean showVideos;
         public final boolean showMusic;
         public final boolean showPictures;
         public final boolean showOther;
-        private final boolean allowAll;
+        private final VirtualFileSystem.ContentFilter delegate;
 
         public FtpFilter(boolean showVideos, boolean showMusic, boolean showPictures, boolean showOther) {
             this.showVideos = showVideos;
             this.showMusic = showMusic;
             this.showPictures = showPictures;
             this.showOther = showOther;
-            this.allowAll = showVideos && showMusic && showPictures && showOther;
+            this.delegate = new VirtualFileSystem.ContentFilter(
+                    showVideos,
+                    showMusic,
+                    showPictures,
+                    showOther
+            );
         }
 
         public boolean isAllowAll() {
-            return allowAll;
+            return delegate.isAllowAll();
         }
 
         public boolean matchesFile(String fileName) {
-            if (allowAll) {
-                return true;
-            }
-            if (fileName == null || fileName.isEmpty() || fileName.startsWith(".")) {
-                return false;
-            }
-            String ext = extractExtension(fileName);
-            if (VIDEO_AND_SUBTITLE_EXTENSIONS.contains(ext)) {
-                return showVideos;
-            }
-            if (MUSIC_AND_LYRICS_EXTENSIONS.contains(ext)) {
-                return showMusic;
-            }
-            if (PICTURE_EXTENSIONS.contains(ext)) {
-                return showPictures;
-            }
-            return showOther;
+            return delegate.matchesFile(fileName);
         }
 
         public List<VirtualFileSystem.Entry> filterEntries(
                 List<VirtualFileSystem.Entry> entries,
                 boolean isRootListing
         ) {
-            if (allowAll || entries == null || entries.isEmpty()) {
-                return entries;
-            }
-            List<VirtualFileSystem.Entry> filtered = new ArrayList<>(entries.size());
-            for (VirtualFileSystem.Entry entry : entries) {
-                if (entry.isDirectory) {
-                    if (!isRootListing && entry.displayName.startsWith(".")) {
-                        continue;
-                    }
-                    if (hasMatchingFile(entry.realFile)) {
-                        filtered.add(entry);
-                    }
-                } else if (matchesFile(entry.displayName)) {
-                    filtered.add(entry);
-                }
-            }
-            return filtered;
+            return delegate.filterEntries(entries, isRootListing);
         }
 
         public boolean hasMatchingFile(File dir) {
-            if (allowAll) {
-                return true;
-            }
-            if (dir == null || !dir.isDirectory() || !dir.canRead()) {
-                return false;
-            }
-            Deque<File> stack = new ArrayDeque<>();
-            Set<String> visited = new HashSet<>();
-            stack.push(dir);
-            while (!stack.isEmpty()) {
-                File current = stack.pop();
-                String canonical;
-                try {
-                    canonical = current.getCanonicalPath();
-                } catch (IOException e) {
-                    continue;
-                }
-                if (!visited.add(canonical)) {
-                    continue;
-                }
-                File[] children = current.listFiles();
-                if (children == null) {
-                    continue;
-                }
-                for (File child : children) {
-                    String name = child.getName();
-                    if (name.startsWith(".")) {
-                        continue;
-                    }
-                    if (child.isFile()) {
-                        if (child.canRead() && matchesFile(name)) {
-                            return true;
-                        }
-                    } else if (child.isDirectory() && child.canRead()) {
-                        stack.push(child);
-                    }
-                }
-            }
-            return false;
-        }
-
-        private static String extractExtension(String name) {
-            int dot = name.lastIndexOf('.');
-            if (dot <= 0 || dot == name.length() - 1) {
-                return "";
-            }
-            return name.substring(dot).toLowerCase(Locale.US);
+            return delegate.hasMatchingFile(dir);
         }
     }
 

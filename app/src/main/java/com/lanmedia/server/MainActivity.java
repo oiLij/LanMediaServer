@@ -61,6 +61,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
     private LinearLayout protocolTogglesContainer;
     private MaterialSwitch ftpSwitch;
     private MaterialSwitch dlnaSwitch;
+    private MaterialSwitch webdavSwitch;
     private TextView idleMessageText;
     private LinearLayout endpointsContainer;
     private LinearLayout alertsBanner;
@@ -101,6 +102,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         protocolTogglesContainer = findViewById(R.id.protocolTogglesContainer);
         ftpSwitch = findViewById(R.id.ftpSwitch);
         dlnaSwitch = findViewById(R.id.dlnaSwitch);
+        webdavSwitch = findViewById(R.id.webdavSwitch);
         idleMessageText = findViewById(R.id.idleMessageText);
         endpointsContainer = findViewById(R.id.endpointsContainer);
         alertsBanner = findViewById(R.id.alertsBanner);
@@ -131,6 +133,13 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                     return;
                 }
                 config.setDlnaEnabled(isChecked);
+                renderState(ServerState.getLastState());
+            });
+            webdavSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (updatingSwitches) {
+                    return;
+                }
+                config.setWebDavEnabled(isChecked);
                 renderState(ServerState.getLastState());
             });
         } else if (BuildConfig.ENABLE_FTP) {
@@ -193,7 +202,8 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
         boolean wantFtp = BuildConfig.ENABLE_FTP && config.isFtpEnabled();
         boolean wantDlna = BuildConfig.ENABLE_DLNA && config.isDlnaEnabled();
-        if (!wantFtp && !wantDlna) {
+        boolean wantWebDav = IS_FULL_FLAVOR && config.isWebDavEnabled();
+        if (!wantFtp && !wantDlna && !wantWebDav) {
             Toast.makeText(this, R.string.err_no_protocol, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -249,17 +259,23 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         String displayName = isActive ? state.serverName : config.getServerName();
         boolean showFtp = isActive ? state.ftpRunning : (BuildConfig.ENABLE_FTP && config.isFtpEnabled());
         boolean showDlna = isActive ? state.dlnaRunning : (BuildConfig.ENABLE_DLNA && config.isDlnaEnabled());
+        boolean showWebDav = isActive ? state.webdavRunning : (IS_FULL_FLAVOR && config.isWebDavEnabled());
         int ftpPort = isActive ? state.ftpPort : config.getFtpPort();
         int dlnaPort = isActive ? state.dlnaPort : config.getDlnaPort();
+        int webdavPort = isActive ? state.webdavPort : config.getWebDavPort();
 
-        portBadge.setText(formatPortSummary(showFtp, ftpPort, showDlna, dlnaPort));
+        portBadge.setText(formatPortSummary(showFtp, ftpPort, showDlna, dlnaPort, showWebDav, webdavPort));
         if (IS_FULL_FLAVOR) {
-            if (showFtp && showDlna) {
+            if ((showFtp || showWebDav) && showDlna) {
                 mdnsLabel.setText(getString(R.string.discovery_full_format, displayName));
+            } else if (showFtp && showWebDav) {
+                mdnsLabel.setText(getString(R.string.discovery_ftp_webdav_format, displayName));
             } else if (showFtp) {
                 mdnsLabel.setText(getString(R.string.discovery_ftp_format, displayName));
             } else if (showDlna) {
                 mdnsLabel.setText(getString(R.string.discovery_dlna_format, displayName));
+            } else if (showWebDav) {
+                mdnsLabel.setText(getString(R.string.discovery_webdav_format, displayName));
             } else {
                 mdnsLabel.setText(R.string.err_no_protocol);
             }
@@ -267,9 +283,11 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             updatingSwitches = true;
             ftpSwitch.setChecked(config.isFtpEnabled());
             dlnaSwitch.setChecked(config.isDlnaEnabled());
+            webdavSwitch.setChecked(config.isWebDavEnabled());
             updatingSwitches = false;
             ftpSwitch.setEnabled(!isActive);
             dlnaSwitch.setEnabled(!isActive);
+            webdavSwitch.setEnabled(!isActive);
             protocolTogglesContainer.setAlpha(isActive ? 0.55f : 1f);
         } else if (BuildConfig.ENABLE_FTP) {
             mdnsLabel.setText(getString(R.string.discovery_ftp_format, displayName));
@@ -280,7 +298,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         refreshButton.setVisibility(isRunning ? View.VISIBLE : View.GONE);
         if (isRunning) {
             clientsBadge.setText(MediaServerService.formatClientStatus(
-                    this, state.activeFtpClients, state.activeDlnaStreams));
+                    this, state.activeFtpClients, state.activeDlnaStreams, state.activeWebDavClients));
             clientsBadge.setVisibility(View.VISIBLE);
         } else {
             clientsBadge.setVisibility(View.GONE);
@@ -311,7 +329,14 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         renderAlerts(state);
     }
 
-    private String formatPortSummary(boolean showFtp, int ftpPort, boolean showDlna, int dlnaPort) {
+    private String formatPortSummary(
+            boolean showFtp,
+            int ftpPort,
+            boolean showDlna,
+            int dlnaPort,
+            boolean showWebDav,
+            int webdavPort
+    ) {
         StringBuilder sb = new StringBuilder();
         if (showFtp) {
             sb.append(':').append(ftpPort);
@@ -321,6 +346,12 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                 sb.append(" \u2022 ");
             }
             sb.append(':').append(dlnaPort);
+        }
+        if (showWebDav) {
+            if (sb.length() > 0) {
+                sb.append(" \u2022 ");
+            }
+            sb.append(':').append(webdavPort);
         }
         return sb.toString();
     }
@@ -352,6 +383,12 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                 }
                 proto.append("DLNA :").append(state.dlnaPort);
             }
+            if (state.webdavRunning) {
+                if (proto.length() > 0) {
+                    proto.append(", ");
+                }
+                proto.append("DAV :").append(state.webdavPort);
+            }
             idleMessageText.setText(getString(R.string.msg_no_lan_ip_ports, proto.toString()));
             idleMessageText.setVisibility(View.VISIBLE);
             return;
@@ -370,6 +407,11 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                 String url = getString(R.string.endpoint_dlna_format, iface.ip, state.dlnaPort);
                 String badge = IS_FULL_FLAVOR ? (iface.name + " \u2022 DLNA") : iface.name;
                 addEndpointRow(inflater, badge, url, "DLNA URL");
+            }
+            if (state.webdavRunning) {
+                String url = getString(R.string.endpoint_webdav_format, iface.ip, state.webdavPort);
+                String badge = iface.name + " \u2022 DAV";
+                addEndpointRow(inflater, badge, url, "WebDAV URL");
             }
         }
     }
@@ -550,6 +592,15 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         MaterialSwitch dlnaShowPicturesSwitch = view.findViewById(R.id.dlnaShowPicturesSwitch);
         MaterialSwitch dlnaShowFoldersSwitch = view.findViewById(R.id.dlnaShowFoldersSwitch);
         TextView dlnaCategoriesError = view.findViewById(R.id.dlnaCategoriesError);
+        View webdavSettingsSection = view.findViewById(R.id.webdavSettingsSection);
+        ChipGroup webdavPortChipGroup = view.findViewById(R.id.webdavPortChipGroup);
+        TextInputLayout webdavPortLayout = view.findViewById(R.id.webdavPortInputLayout);
+        TextInputEditText webdavPortInput = view.findViewById(R.id.webdavPortInput);
+        MaterialSwitch webdavShowVideosSwitch = view.findViewById(R.id.webdavShowVideosSwitch);
+        MaterialSwitch webdavShowMusicSwitch = view.findViewById(R.id.webdavShowMusicSwitch);
+        MaterialSwitch webdavShowPicturesSwitch = view.findViewById(R.id.webdavShowPicturesSwitch);
+        MaterialSwitch webdavShowOtherSwitch = view.findViewById(R.id.webdavShowOtherSwitch);
+        TextView webdavCategoriesError = view.findViewById(R.id.webdavCategoriesError);
         ChipGroup idleTimeoutChipGroup = view.findViewById(R.id.idleTimeoutChipGroup);
         TextInputLayout idleTimeoutInput = view.findViewById(R.id.idleTimeoutInput);
         TextInputEditText idleTimeoutEditText = view.findViewById(R.id.idleTimeoutEditText);
@@ -641,6 +692,39 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             dlnaSettingsSection.setVisibility(View.GONE);
         }
 
+        if (IS_FULL_FLAVOR) {
+            webdavSettingsSection.setVisibility(View.VISIBLE);
+            int savedWebDavPort = config.getWebDavPort();
+            int initialWebDavChip = webdavPortToChipId(savedWebDavPort);
+            webdavPortInput.setText(String.valueOf(savedWebDavPort));
+            webdavPortChipGroup.check(initialWebDavChip);
+            webdavPortLayout.setVisibility(initialWebDavChip == R.id.chipWebDavPortCustom ? View.VISIBLE : View.GONE);
+            webdavPortChipGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
+                boolean isCustom = !checkedIds.isEmpty() && checkedIds.get(0) == R.id.chipWebDavPortCustom;
+                webdavPortLayout.setVisibility(isCustom ? View.VISIBLE : View.GONE);
+                if (!isCustom) {
+                    webdavPortLayout.setError(null);
+                }
+            });
+            webdavShowVideosSwitch.setChecked(config.isWebDavShowVideos());
+            webdavShowMusicSwitch.setChecked(config.isWebDavShowMusic());
+            webdavShowPicturesSwitch.setChecked(config.isWebDavShowPictures());
+            webdavShowOtherSwitch.setChecked(config.isWebDavShowOther());
+            webdavCategoriesError.setVisibility(View.GONE);
+
+            CompoundButton.OnCheckedChangeListener clearWebDavCategoryError = (buttonView, isChecked) -> {
+                if (isChecked) {
+                    webdavCategoriesError.setVisibility(View.GONE);
+                }
+            };
+            webdavShowVideosSwitch.setOnCheckedChangeListener(clearWebDavCategoryError);
+            webdavShowMusicSwitch.setOnCheckedChangeListener(clearWebDavCategoryError);
+            webdavShowPicturesSwitch.setOnCheckedChangeListener(clearWebDavCategoryError);
+            webdavShowOtherSwitch.setOnCheckedChangeListener(clearWebDavCategoryError);
+        } else {
+            webdavSettingsSection.setVisibility(View.GONE);
+        }
+
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.title_server_settings)
                 .setView(view)
@@ -653,6 +737,7 @@ public final class MainActivity extends AppCompatActivity implements ServerState
 
             int ftpPort = config.getFtpPort();
             int dlnaPort = config.getDlnaPort();
+            int webdavPort = config.getWebDavPort();
             boolean ftpShowVideos = config.isFtpShowVideos();
             boolean ftpShowMusic = config.isFtpShowMusic();
             boolean ftpShowPictures = config.isFtpShowPictures();
@@ -661,6 +746,10 @@ public final class MainActivity extends AppCompatActivity implements ServerState
             boolean showMusic = config.isDlnaShowMusic();
             boolean showPictures = config.isDlnaShowPictures();
             boolean showFolders = config.isDlnaShowFolders();
+            boolean webdavShowVideos = config.isWebDavShowVideos();
+            boolean webdavShowMusic = config.isWebDavShowMusic();
+            boolean webdavShowPictures = config.isWebDavShowPictures();
+            boolean webdavShowOther = config.isWebDavShowOther();
             boolean valid = true;
 
             if (BuildConfig.ENABLE_FTP) {
@@ -723,6 +812,36 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                 }
             }
 
+            if (IS_FULL_FLAVOR) {
+                Integer presetWebDav = chipIdToWebDavPort(webdavPortChipGroup.getCheckedChipId());
+                if (presetWebDav != null) {
+                    webdavPortLayout.setError(null);
+                    webdavPort = presetWebDav;
+                } else {
+                    String webdavStr = webdavPortInput.getText() != null ? webdavPortInput.getText().toString().trim() : "";
+                    Integer parsedWebDav = parseValidPort(webdavStr);
+                    if (parsedWebDav == null) {
+                        webdavPortLayout.setError(getString(R.string.err_invalid_port));
+                        valid = false;
+                    } else {
+                        webdavPortLayout.setError(null);
+                        webdavPort = parsedWebDav;
+                    }
+                }
+
+                webdavShowVideos = webdavShowVideosSwitch.isChecked();
+                webdavShowMusic = webdavShowMusicSwitch.isChecked();
+                webdavShowPictures = webdavShowPicturesSwitch.isChecked();
+                webdavShowOther = webdavShowOtherSwitch.isChecked();
+                if (!webdavShowVideos && !webdavShowMusic && !webdavShowPictures && !webdavShowOther) {
+                    webdavCategoriesError.setVisibility(View.VISIBLE);
+                    Toast.makeText(this, R.string.err_webdav_no_category, Toast.LENGTH_SHORT).show();
+                    valid = false;
+                } else {
+                    webdavCategoriesError.setVisibility(View.GONE);
+                }
+            }
+
             int idleTimeoutMinutes = config.getIdleTimeoutMinutes();
             Integer presetIdleTimeout = chipIdToIdleTimeout(idleTimeoutChipGroup.getCheckedChipId());
             if (presetIdleTimeout != null) {
@@ -757,6 +876,28 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                 return;
             }
 
+            if (IS_FULL_FLAVOR && ftpPort == webdavPort) {
+                if (webdavPortLayout.getVisibility() == View.VISIBLE) {
+                    webdavPortLayout.setError(getString(R.string.err_webdav_ftp_ports_collide));
+                } else if (ftpPortLayout.getVisibility() == View.VISIBLE) {
+                    ftpPortLayout.setError(getString(R.string.err_webdav_ftp_ports_collide));
+                } else {
+                    Toast.makeText(this, R.string.err_webdav_ftp_ports_collide, Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
+
+            if (IS_FULL_FLAVOR && dlnaPort == webdavPort) {
+                if (webdavPortLayout.getVisibility() == View.VISIBLE) {
+                    webdavPortLayout.setError(getString(R.string.err_webdav_dlna_ports_collide));
+                } else if (dlnaPortLayout.getVisibility() == View.VISIBLE) {
+                    dlnaPortLayout.setError(getString(R.string.err_webdav_dlna_ports_collide));
+                } else {
+                    Toast.makeText(this, R.string.err_webdav_dlna_ports_collide, Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
+
             config.setServerName(name.isEmpty() ? ServerConfig.DEFAULT_SERVER_NAME : name);
             config.setIdleTimeoutMinutes(idleTimeoutMinutes);
             if (BuildConfig.ENABLE_FTP) {
@@ -772,6 +913,13 @@ public final class MainActivity extends AppCompatActivity implements ServerState
                 config.setDlnaShowMusic(showMusic);
                 config.setDlnaShowPictures(showPictures);
                 config.setDlnaShowFolders(showFolders);
+            }
+            if (IS_FULL_FLAVOR) {
+                config.setWebDavPort(webdavPort);
+                config.setWebDavShowVideos(webdavShowVideos);
+                config.setWebDavShowMusic(webdavShowMusic);
+                config.setWebDavShowPictures(webdavShowPictures);
+                config.setWebDavShowOther(webdavShowOther);
             }
             sendRescanIfRunning();
             renderState(ServerState.getLastState());
@@ -848,6 +996,42 @@ public final class MainActivity extends AppCompatActivity implements ServerState
         }
         if (chipId == R.id.chipDlnaPort9000) {
             return 9000;
+        }
+        return null;
+    }
+
+    private static int webdavPortToChipId(int port) {
+        switch (port) {
+            case 8080:
+                return R.id.chipWebDavPort8080;
+            case 8081:
+                return R.id.chipWebDavPort8081;
+            case 8088:
+                return R.id.chipWebDavPort8088;
+            case 8888:
+                return R.id.chipWebDavPort8888;
+            case 9080:
+                return R.id.chipWebDavPort9080;
+            default:
+                return R.id.chipWebDavPortCustom;
+        }
+    }
+
+    private static Integer chipIdToWebDavPort(int chipId) {
+        if (chipId == R.id.chipWebDavPort8080) {
+            return 8080;
+        }
+        if (chipId == R.id.chipWebDavPort8081) {
+            return 8081;
+        }
+        if (chipId == R.id.chipWebDavPort8088) {
+            return 8088;
+        }
+        if (chipId == R.id.chipWebDavPort8888) {
+            return 8888;
+        }
+        if (chipId == R.id.chipWebDavPort9080) {
+            return 9080;
         }
         return null;
     }

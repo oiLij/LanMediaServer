@@ -180,7 +180,7 @@
                     android:backgroundTint="?attr/colorSurfaceContainerHigh"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="10dp"
                     android:paddingVertical="6dp"
                     android:visibility="gone">
 
@@ -188,25 +188,46 @@
                         android:id="@+id/ftpSwitch"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="12dp"
-                        android:layout_weight="1"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="0.95"
                         android:clickable="true"
                         android:focusable="true"
+                        android:maxLines="1"
+                        android:minWidth="0dp"
                         android:text="@string/label_protocol_ftp"
-                        android:textAppearance="?attr/textAppearanceLabelLarge"
-                        android:textColor="?attr/colorOnSurface" />
+                        android:textAppearance="?attr/textAppearanceLabelMedium"
+                        android:textColor="?attr/colorOnSurface"
+                        app:switchPadding="4dp" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
                         android:id="@+id/dlnaSwitch"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
+                        android:layout_marginHorizontal="4dp"
+                        android:layout_weight="1.15"
                         android:clickable="true"
                         android:focusable="true"
+                        android:maxLines="1"
+                        android:minWidth="0dp"
                         android:text="@string/label_protocol_dlna"
-                        android:textAppearance="?attr/textAppearanceLabelLarge"
-                        android:textColor="?attr/colorOnSurface" />
+                        android:textAppearance="?attr/textAppearanceLabelMedium"
+                        android:textColor="?attr/colorOnSurface"
+                        app:switchPadding="4dp" />
+
+                    <com.google.android.material.materialswitch.MaterialSwitch
+                        android:id="@+id/webdavSwitch"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
+                        android:layout_weight="0.95"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:maxLines="1"
+                        android:minWidth="0dp"
+                        android:text="@string/label_protocol_dav"
+                        android:textAppearance="?attr/textAppearanceLabelMedium"
+                        android:textColor="?attr/colorOnSurface"
+                        app:switchPadding="4dp" />
                 </LinearLayout>
 
                 <TextView

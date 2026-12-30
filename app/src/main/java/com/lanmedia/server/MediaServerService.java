@@ -47,6 +47,8 @@ public final class MediaServerService extends Service {
     private static final long IDLE_CHECK_INTERVAL_MS = 60_000L;
     private static final long EXIT_DELAY_MS = 250L;
 
+    private static final boolean ENABLE_WEBDAV = BuildConfig.ENABLE_FTP && BuildConfig.ENABLE_DLNA;
+
     private final ExecutorService lifecycleExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Object clientPublishLock = new Object();
@@ -56,6 +58,7 @@ public final class MediaServerService extends Service {
     private volatile FtpServer ftpServer;
     private volatile DlnaHttpServer dlnaHttpServer;
     private volatile SsdpServer ssdpServer;
+    private volatile WebDavServer webDavServer;
     private volatile boolean serverRunning = false;
     private volatile boolean exiting = false;
     private volatile long lastActivityMs = 0L;
@@ -66,9 +69,12 @@ public final class MediaServerService extends Service {
     private volatile int activeFtpPort = ServerConfig.DEFAULT_FTP_PORT;
     private volatile boolean activeDlnaRunning = false;
     private volatile int activeDlnaPort = ServerConfig.DEFAULT_DLNA_PORT;
+    private volatile boolean activeWebDavRunning = false;
+    private volatile int activeWebDavPort = ServerConfig.DEFAULT_WEBDAV_PORT;
     private volatile String activeServerName = ServerConfig.DEFAULT_SERVER_NAME;
     private int lastPublishedFtpClients = -1;
     private int lastPublishedDlnaStreams = -1;
+    private int lastPublishedWebDavClients = -1;
 
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
@@ -91,7 +97,8 @@ public final class MediaServerService extends Service {
             }
             int ftpClients = getActiveFtpClientCount();
             int dlnaStreams = getActiveDlnaStreamCount();
-            if (ftpClients == 0 && dlnaStreams == 0) {
+            int webdavClients = getActiveWebDavClientCount();
+            if (ftpClients == 0 && dlnaStreams == 0 && webdavClients == 0) {
                 long idleMs = SystemClock.elapsedRealtime() - lastActivityMs;
                 if (idleMs >= timeoutMinutes * 60_000L) {
                     stopAndExitApp();
@@ -115,7 +122,7 @@ public final class MediaServerService extends Service {
     public void onCreate() {
         super.onCreate();
         config = new ServerConfig(this);
-        if (BuildConfig.ENABLE_FTP) {
+        if (BuildConfig.ENABLE_FTP || ENABLE_WEBDAV) {
             mdnsManager = new MdnsManager();
         }
         connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -143,20 +150,25 @@ public final class MediaServerService extends Service {
 
         activeFtpPort = config.getFtpPort();
         activeDlnaPort = config.getDlnaPort();
+        activeWebDavPort = config.getWebDavPort();
         activeServerName = config.getServerName();
         activeFtpRunning = false;
         activeDlnaRunning = false;
-        startAsForeground(buildNotification("Starting media server...", false));
+        activeWebDavRunning = false;
+        startAsForeground(buildNotification("Starting media server...", null, null, false));
         publishState(new ServerState.Snapshot(
                 ServerState.Status.STARTING,
                 false,
                 activeFtpPort,
                 false,
                 activeDlnaPort,
+                false,
+                activeWebDavPort,
                 activeServerName,
                 Collections.emptyList(),
                 Collections.emptyList(),
                 null,
+                0,
                 0,
                 0
         ));
@@ -170,19 +182,38 @@ public final class MediaServerService extends Service {
 
         boolean enableFtp = BuildConfig.ENABLE_FTP && config.isFtpEnabled();
         boolean enableDlna = BuildConfig.ENABLE_DLNA && config.isDlnaEnabled();
+        boolean enableWebDav = ENABLE_WEBDAV && config.isWebDavEnabled();
         int ftpPort = config.getFtpPort();
         int dlnaPort = config.getDlnaPort();
+        int webdavPort = config.getWebDavPort();
         String serverName = config.getServerName();
         activeFtpPort = ftpPort;
         activeDlnaPort = dlnaPort;
+        activeWebDavPort = webdavPort;
         activeServerName = serverName;
 
-        if (!enableFtp && !enableDlna) {
-            publishErrorAndStop("Enable at least one protocol (FTP or DLNA).", ftpPort, dlnaPort, serverName, Collections.emptyList());
+        if (!enableFtp && !enableDlna && !enableWebDav) {
+            publishErrorAndStop(
+                    "Enable at least one protocol (FTP, DLNA, or WebDAV).",
+                    ftpPort, dlnaPort, webdavPort, serverName, Collections.emptyList());
             return;
         }
         if (enableFtp && enableDlna && ftpPort == dlnaPort) {
-            publishErrorAndStop("FTP and DLNA ports cannot be the same (" + ftpPort + ").", ftpPort, dlnaPort, serverName, Collections.emptyList());
+            publishErrorAndStop(
+                    "FTP and DLNA ports cannot be the same (" + ftpPort + ").",
+                    ftpPort, dlnaPort, webdavPort, serverName, Collections.emptyList());
+            return;
+        }
+        if (enableFtp && enableWebDav && ftpPort == webdavPort) {
+            publishErrorAndStop(
+                    "WebDAV and FTP ports cannot be the same (" + webdavPort + ").",
+                    ftpPort, dlnaPort, webdavPort, serverName, Collections.emptyList());
+            return;
+        }
+        if (enableDlna && enableWebDav && dlnaPort == webdavPort) {
+            publishErrorAndStop(
+                    "WebDAV and DLNA ports cannot be the same (" + webdavPort + ").",
+                    ftpPort, dlnaPort, webdavPort, serverName, Collections.emptyList());
             return;
         }
 
@@ -210,9 +241,6 @@ public final class MediaServerService extends Service {
                 );
                 server.start();
                 ftpServer = server;
-                if (mdnsManager != null) {
-                    mdnsManager.start(serverName, ftpPort);
-                }
                 activeFtpRunning = true;
             }
 
@@ -238,6 +266,29 @@ public final class MediaServerService extends Service {
                 activeDlnaRunning = true;
             }
 
+            if (ENABLE_WEBDAV && enableWebDav) {
+                VirtualFileSystem.ContentFilter webdavFilter = new VirtualFileSystem.ContentFilter(
+                        config.isWebDavShowVideos(),
+                        config.isWebDavShowMusic(),
+                        config.isWebDavShowPictures(),
+                        config.isWebDavShowOther()
+                );
+                WebDavServer server = new WebDavServer(
+                        webdavPort,
+                        serverName,
+                        vfs,
+                        webdavFilter,
+                        activityCallback
+                );
+                server.start();
+                webDavServer = server;
+                activeWebDavRunning = true;
+            }
+
+            if (mdnsManager != null && (activeFtpRunning || activeWebDavRunning)) {
+                mdnsManager.start(serverName, activeFtpRunning, ftpPort, activeWebDavRunning, webdavPort);
+            }
+
             registerNetworkObservers();
 
             serverRunning = true;
@@ -252,7 +303,7 @@ public final class MediaServerService extends Service {
             String msg = (e.getMessage() != null && !e.getMessage().isEmpty())
                     ? e.getMessage()
                     : "Failed to start server";
-            publishErrorAndStop(msg, ftpPort, dlnaPort, serverName, activeWarnings);
+            publishErrorAndStop(msg, ftpPort, dlnaPort, webdavPort, serverName, activeWarnings);
         }
     }
 
@@ -281,6 +332,18 @@ public final class MediaServerService extends Service {
                 currentDlna.updateVfs(vfs);
             }
         }
+        if (ENABLE_WEBDAV) {
+            WebDavServer currentWebDav = webDavServer;
+            if (currentWebDav != null) {
+                currentWebDav.updateVfs(vfs);
+                currentWebDav.updateFilter(new VirtualFileSystem.ContentFilter(
+                        config.isWebDavShowVideos(),
+                        config.isWebDavShowMusic(),
+                        config.isWebDavShowPictures(),
+                        config.isWebDavShowOther()
+                ));
+            }
+        }
 
         activeIdleTimeoutMinutes = config.getIdleTimeoutMinutes();
         markActivity();
@@ -293,6 +356,7 @@ public final class MediaServerService extends Service {
             String message,
             int ftpPort,
             int dlnaPort,
+            int webdavPort,
             String serverName,
             List<String> warnings
     ) {
@@ -302,10 +366,13 @@ public final class MediaServerService extends Service {
                 ftpPort,
                 false,
                 dlnaPort,
+                false,
+                webdavPort,
                 serverName,
                 Collections.emptyList(),
                 warnings,
                 message,
+                0,
                 0,
                 0
         ));
@@ -323,10 +390,13 @@ public final class MediaServerService extends Service {
                 activeFtpPort,
                 false,
                 activeDlnaPort,
+                false,
+                activeWebDavPort,
                 activeServerName,
                 Collections.emptyList(),
                 Collections.emptyList(),
                 null,
+                0,
                 0,
                 0
         ));
@@ -368,10 +438,12 @@ public final class MediaServerService extends Service {
 
         activeFtpRunning = false;
         activeDlnaRunning = false;
+        activeWebDavRunning = false;
         activeInterfaces = Collections.emptyList();
         synchronized (clientPublishLock) {
             lastPublishedFtpClients = -1;
             lastPublishedDlnaStreams = -1;
+            lastPublishedWebDavClients = -1;
         }
 
         if (BuildConfig.ENABLE_FTP) {
@@ -379,9 +451,6 @@ public final class MediaServerService extends Service {
             ftpServer = null;
             if (currentFtp != null) {
                 currentFtp.stop();
-            }
-            if (mdnsManager != null) {
-                mdnsManager.stop();
             }
         }
 
@@ -398,6 +467,18 @@ public final class MediaServerService extends Service {
             }
         }
 
+        if (ENABLE_WEBDAV) {
+            WebDavServer currentWebDav = webDavServer;
+            webDavServer = null;
+            if (currentWebDav != null) {
+                currentWebDav.stop();
+            }
+        }
+
+        if (mdnsManager != null) {
+            mdnsManager.stop();
+        }
+
         releaseMulticastLock();
         releasePowerLocks();
     }
@@ -410,7 +491,8 @@ public final class MediaServerService extends Service {
     private boolean hasRunningProtocol() {
         boolean ftpUp = BuildConfig.ENABLE_FTP && ftpServer != null && ftpServer.isRunning();
         boolean dlnaUp = BuildConfig.ENABLE_DLNA && dlnaHttpServer != null && dlnaHttpServer.isRunning();
-        return ftpUp || dlnaUp;
+        boolean webdavUp = ENABLE_WEBDAV && webDavServer != null && webDavServer.isRunning();
+        return ftpUp || dlnaUp || webdavUp;
     }
 
     private int getActiveFtpClientCount() {
@@ -426,6 +508,14 @@ public final class MediaServerService extends Service {
             return 0;
         }
         DlnaHttpServer current = dlnaHttpServer;
+        return (current != null) ? current.getActiveStreamCount() : 0;
+    }
+
+    private int getActiveWebDavClientCount() {
+        if (!ENABLE_WEBDAV) {
+            return 0;
+        }
+        WebDavServer current = webDavServer;
         return (current != null) ? current.getActiveStreamCount() : 0;
     }
 
@@ -451,16 +541,20 @@ public final class MediaServerService extends Service {
         }
         int ftpClients = getActiveFtpClientCount();
         int dlnaStreams = getActiveDlnaStreamCount();
+        int webdavClients = getActiveWebDavClientCount();
         boolean changed;
         synchronized (clientPublishLock) {
-            changed = (ftpClients != lastPublishedFtpClients || dlnaStreams != lastPublishedDlnaStreams);
+            changed = (ftpClients != lastPublishedFtpClients
+                    || dlnaStreams != lastPublishedDlnaStreams
+                    || webdavClients != lastPublishedWebDavClients);
             if (changed) {
                 lastPublishedFtpClients = ftpClients;
                 lastPublishedDlnaStreams = dlnaStreams;
+                lastPublishedWebDavClients = webdavClients;
             }
         }
         if (changed && serverRunning) {
-            publishRunningSnapshot(activeInterfaces, ftpClients, dlnaStreams);
+            publishRunningSnapshot(activeInterfaces, ftpClients, dlnaStreams, webdavClients);
         }
     }
 
@@ -471,17 +565,20 @@ public final class MediaServerService extends Service {
         activeInterfaces = (interfaces == null) ? Collections.emptyList() : interfaces;
         int ftpClients = getActiveFtpClientCount();
         int dlnaStreams = getActiveDlnaStreamCount();
+        int webdavClients = getActiveWebDavClientCount();
         synchronized (clientPublishLock) {
             lastPublishedFtpClients = ftpClients;
             lastPublishedDlnaStreams = dlnaStreams;
+            lastPublishedWebDavClients = webdavClients;
         }
-        publishRunningSnapshot(activeInterfaces, ftpClients, dlnaStreams);
+        publishRunningSnapshot(activeInterfaces, ftpClients, dlnaStreams, webdavClients);
     }
 
     private void publishRunningSnapshot(
             List<NetworkUtils.LanInterface> interfaces,
             int ftpClients,
-            int dlnaStreams
+            int dlnaStreams,
+            int webdavClients
     ) {
         publishState(new ServerState.Snapshot(
                 ServerState.Status.RUNNING,
@@ -489,22 +586,28 @@ public final class MediaServerService extends Service {
                 activeFtpPort,
                 activeDlnaRunning,
                 activeDlnaPort,
+                activeWebDavRunning,
+                activeWebDavPort,
                 activeServerName,
                 interfaces,
                 activeWarnings,
                 null,
                 ftpClients,
-                dlnaStreams
+                dlnaStreams,
+                webdavClients
         ));
-        updateNotification(buildRunningSummary(
-                interfaces,
+        String protoLine = buildProtocolsSummary(
                 activeFtpRunning,
                 activeFtpPort,
                 activeDlnaRunning,
                 activeDlnaPort,
-                ftpClients,
-                dlnaStreams
-        ));
+                activeWebDavRunning,
+                activeWebDavPort
+        );
+        String clientStatus = formatClientStatus(this, ftpClients, dlnaStreams, webdavClients);
+        String subText = buildCompactIfaceAndStatus(interfaces, clientStatus);
+        String bigText = protoLine + "\n" + subText;
+        updateNotification(protoLine, subText, bigText);
     }
 
     private void publishState(ServerState.Snapshot snapshot) {
@@ -527,7 +630,7 @@ public final class MediaServerService extends Service {
             if (!serverRunning || !hasRunningProtocol()) {
                 return;
             }
-            if (BuildConfig.ENABLE_FTP && activeFtpRunning && mdnsManager != null) {
+            if ((activeFtpRunning || activeWebDavRunning) && mdnsManager != null) {
                 mdnsManager.refresh();
             }
             if (BuildConfig.ENABLE_DLNA && activeDlnaRunning && ssdpServer != null) {
@@ -673,14 +776,19 @@ public final class MediaServerService extends Service {
         stopForeground(STOP_FOREGROUND_REMOVE);
     }
 
-    private void updateNotification(String contentText) {
+    private void updateNotification(String contentText, String subText, String bigText) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) {
-            nm.notify(NOTIFICATION_ID, buildNotification(contentText, true));
+            nm.notify(NOTIFICATION_ID, buildNotification(contentText, subText, bigText, true));
         }
     }
 
-    private Notification buildNotification(String contentText, boolean includeStopAction) {
+    private Notification buildNotification(
+            String contentText,
+            String subText,
+            String bigText,
+            boolean includeStopAction
+    ) {
         Intent openIntent = new Intent(this, MainActivity.class);
         PendingIntent contentPi = PendingIntent.getActivity(
                 this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
@@ -694,6 +802,13 @@ public final class MediaServerService extends Service {
                 .setOnlyAlertOnce(true)
                 .setContentIntent(contentPi);
 
+        if (subText != null && !subText.isEmpty()) {
+            builder.setSubText(subText);
+        }
+        if (bigText != null && !bigText.isEmpty()) {
+            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(bigText));
+        }
+
         if (includeStopAction) {
             Intent stopIntent = new Intent(this, MediaServerService.class).setAction(ACTION_STOP_AND_EXIT);
             PendingIntent stopPi = PendingIntent.getService(
@@ -706,26 +821,44 @@ public final class MediaServerService extends Service {
     }
 
     static String formatClientStatus(Context context, int ftpClients, int dlnaStreams) {
-        if (ftpClients <= 0 && dlnaStreams <= 0) {
-            return context.getString(R.string.clients_idle);
-        }
-        if (ftpClients > 0 && dlnaStreams > 0) {
-            return context.getString(R.string.clients_both, ftpClients, dlnaStreams);
-        }
-        if (ftpClients > 0) {
-            return context.getString(R.string.clients_ftp_only, ftpClients);
-        }
-        return context.getString(R.string.clients_dlna_only, dlnaStreams);
+        return formatClientStatus(context, ftpClients, dlnaStreams, 0);
     }
 
-    private String buildRunningSummary(
-            List<NetworkUtils.LanInterface> interfaces,
+    static String formatClientStatus(
+            Context context,
+            int ftpClients,
+            int dlnaStreams,
+            int webdavClients
+    ) {
+        if (ftpClients <= 0 && dlnaStreams <= 0 && webdavClients <= 0) {
+            return context.getString(R.string.clients_idle);
+        }
+        StringBuilder sb = new StringBuilder();
+        if (ftpClients > 0) {
+            sb.append(context.getString(R.string.clients_ftp_only, ftpClients));
+        }
+        if (dlnaStreams > 0) {
+            if (sb.length() > 0) {
+                sb.append(" \u2022 ");
+            }
+            sb.append(context.getString(R.string.clients_dlna_only, dlnaStreams));
+        }
+        if (webdavClients > 0) {
+            if (sb.length() > 0) {
+                sb.append(" \u2022 ");
+            }
+            sb.append(context.getString(R.string.clients_dav_only, webdavClients));
+        }
+        return sb.toString();
+    }
+
+    private static String buildProtocolsSummary(
             boolean ftpUp,
             int ftpPort,
             boolean dlnaUp,
             int dlnaPort,
-            int ftpClients,
-            int dlnaStreams
+            boolean webdavUp,
+            int webdavPort
     ) {
         StringBuilder proto = new StringBuilder();
         if (ftpUp) {
@@ -737,12 +870,24 @@ public final class MediaServerService extends Service {
             }
             proto.append("DLNA :").append(dlnaPort);
         }
-        String clientStatus = formatClientStatus(this, ftpClients, dlnaStreams);
+        if (webdavUp) {
+            if (proto.length() > 0) {
+                proto.append(" \u2022 ");
+            }
+            proto.append("DAV :").append(webdavPort);
+        }
+        return proto.toString();
+    }
+
+    private static String buildCompactIfaceAndStatus(
+            List<NetworkUtils.LanInterface> interfaces,
+            String clientStatus
+    ) {
         if (interfaces == null || interfaces.isEmpty()) {
-            return proto + " (no LAN/hotspot IP) \u2022 " + clientStatus;
+            return "No LAN IP \u2022 " + clientStatus;
         }
         NetworkUtils.LanInterface primary = interfaces.get(0);
-        return primary.name + " (" + primary.ip + ") \u2022 " + proto + " \u2022 " + clientStatus;
+        return primary.name + " " + primary.ip + " \u2022 " + clientStatus;
     }
 
     private void createNotificationChannel() {
@@ -767,15 +912,18 @@ public final class MediaServerService extends Service {
                     activeFtpPort,
                     false,
                     activeDlnaPort,
+                    false,
+                    activeWebDavPort,
                     activeServerName,
                     Collections.emptyList(),
                     Collections.emptyList(),
                     null,
                     0,
+                    0,
                     0
             ));
         }
-        if (BuildConfig.ENABLE_FTP && mdnsManager != null) {
+        if (mdnsManager != null) {
             mdnsManager.shutdown();
         }
         lifecycleExecutor.shutdownNow();

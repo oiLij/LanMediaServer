@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_subtitle">FTP &amp; DLNA local media server</string>
+    <string name="app_subtitle">FTP, DLNA &amp; WebDAV local media server</string>
     <string name="subtitle_ftp">FTP &amp; mDNS local sharing</string>
     <string name="subtitle_dlna">DLNA / UPnP local streaming</string>
-    <string name="subtitle_full">FTP &amp; DLNA local media server</string>
+    <string name="subtitle_full">FTP, DLNA &amp; WebDAV local media server</string>
     <string name="notif_channel_name">LAN Media Server</string>
 
     <string name="status_stopped">STOPPED</string>
@@ -26,6 +26,7 @@
 
     <string name="label_protocol_ftp">FTP</string>
     <string name="label_protocol_dlna">DLNA</string>
+    <string name="label_protocol_dav">DAV</string>
     <string name="label_ftp_content">FTP Content</string>
     <string name="label_ftp_videos">Videos</string>
     <string name="label_ftp_music">Music</string>
@@ -36,6 +37,11 @@
     <string name="label_dlna_music">Music</string>
     <string name="label_dlna_pictures">Pictures</string>
     <string name="label_dlna_folders">Folders</string>
+    <string name="label_webdav_content">WebDAV Content</string>
+    <string name="label_webdav_videos">Videos</string>
+    <string name="label_webdav_music">Music</string>
+    <string name="label_webdav_pictures">Pictures</string>
+    <string name="label_webdav_other">Other Files</string>
 
     <string name="title_server_settings">Server Settings</string>
     <string name="title_browse_folder">Browse Folder</string>
@@ -45,15 +51,20 @@
     <string name="hint_server_name">Server Name (mDNS / DLNA)</string>
     <string name="label_ftp_port">FTP Port</string>
     <string name="label_dlna_port">DLNA Port</string>
+    <string name="label_webdav_port">WebDAV Port</string>
     <string name="port_custom">Custom</string>
     <string name="hint_ftp_port">FTP Port (1024-65535)</string>
     <string name="hint_dlna_port">DLNA Port (1024-65535)</string>
+    <string name="hint_webdav_port">WebDAV Port (1024-65535)</string>
     <string name="hint_folder_path">Folder path</string>
     <string name="err_invalid_port">Enter a port between 1024 and 65535</string>
     <string name="err_ports_collide">FTP and DLNA ports must be different</string>
-    <string name="err_no_protocol">Enable FTP or DLNA before starting</string>
+    <string name="err_webdav_ftp_ports_collide">WebDAV and FTP ports must be different</string>
+    <string name="err_webdav_dlna_ports_collide">WebDAV and DLNA ports must be different</string>
+    <string name="err_no_protocol">Enable FTP, DLNA, or WebDAV before starting</string>
     <string name="err_ftp_no_category">Select at least one FTP content category</string>
     <string name="err_dlna_no_category">Select at least one DLNA content category</string>
+    <string name="err_webdav_no_category">Select at least one WebDAV content category</string>
     <string name="err_empty_path">Enter a folder path</string>
 
     <string name="section_shared_folders">Shared Folders</string>
@@ -62,9 +73,12 @@
 
     <string name="discovery_ftp_format">mDNS: %1$s (_ftp._tcp)</string>
     <string name="discovery_dlna_format">SSDP/UPnP: %1$s (MediaServer:1)</string>
+    <string name="discovery_webdav_format">mDNS: %1$s (_webdav._tcp)</string>
+    <string name="discovery_ftp_webdav_format">mDNS: %1$s (_ftp._tcp, _webdav._tcp)</string>
     <string name="discovery_full_format">mDNS &amp; SSDP: %1$s</string>
     <string name="endpoint_ftp_format">ftp://%1$s:%2$d</string>
     <string name="endpoint_dlna_format">http://%1$s:%2$d/device.xml</string>
+    <string name="endpoint_webdav_format">http://%1$s:%2$d/</string>
     <string name="msg_server_idle_ftp">Server is stopped. Start to publish FTP and mDNS.</string>
     <string name="msg_server_idle_dlna">Server is stopped. Start to publish DLNA and SSDP.</string>
     <string name="msg_server_idle_full">Server is stopped. Start to publish enabled protocols.</string>
@@ -92,6 +106,7 @@
     <string name="clients_active_short">%1$d active</string>
     <string name="clients_ftp_only">%1$d FTP</string>
     <string name="clients_dlna_only">%1$d DLNA</string>
+    <string name="clients_dav_only">%1$d DAV</string>
     <string name="clients_both">%1$d FTP \u2022 %2$d DLNA</string>
     <string name="tile_starting">Starting\u2026</string>
     <string name="tile_stopped">Stopped</string>

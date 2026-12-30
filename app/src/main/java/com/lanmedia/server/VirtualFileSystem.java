@@ -11,10 +11,139 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 public final class VirtualFileSystem {
+
+    public static final class ContentFilter {
+        public static final ContentFilter ALLOW_ALL = new ContentFilter(true, true, true, true);
+
+        private static final Set<String> VIDEO_AND_SUBTITLE_EXTENSIONS = new HashSet<>(Arrays.asList(
+                ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts", ".m2ts",
+                ".flv", ".wmv", ".3gp", ".mpg", ".mpeg",
+                ".srt", ".vtt", ".ass", ".ssa", ".sub", ".idx"
+        ));
+
+        private static final Set<String> MUSIC_AND_LYRICS_EXTENSIONS = new HashSet<>(Arrays.asList(
+                ".mp3", ".flac", ".wav", ".aac", ".m4a", ".ogg", ".opus",
+                ".wma", ".alac", ".aiff",
+                ".lrc"
+        ));
+
+        private static final Set<String> PICTURE_EXTENSIONS = new HashSet<>(Arrays.asList(
+                ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic", ".heif", ".avif"
+        ));
+
+        public final boolean showVideos;
+        public final boolean showMusic;
+        public final boolean showPictures;
+        public final boolean showOther;
+        private final boolean allowAll;
+
+        public ContentFilter(boolean showVideos, boolean showMusic, boolean showPictures, boolean showOther) {
+            this.showVideos = showVideos;
+            this.showMusic = showMusic;
+            this.showPictures = showPictures;
+            this.showOther = showOther;
+            this.allowAll = showVideos && showMusic && showPictures && showOther;
+        }
+
+        public boolean isAllowAll() {
+            return allowAll;
+        }
+
+        public boolean matchesFile(String fileName) {
+            if (allowAll) {
+                return true;
+            }
+            if (fileName == null || fileName.isEmpty() || fileName.startsWith(".")) {
+                return false;
+            }
+            String ext = extractExtension(fileName);
+            if (VIDEO_AND_SUBTITLE_EXTENSIONS.contains(ext)) {
+                return showVideos;
+            }
+            if (MUSIC_AND_LYRICS_EXTENSIONS.contains(ext)) {
+                return showMusic;
+            }
+            if (PICTURE_EXTENSIONS.contains(ext)) {
+                return showPictures;
+            }
+            return showOther;
+        }
+
+        public List<Entry> filterEntries(List<Entry> entries, boolean isRootListing) {
+            if (allowAll || entries == null || entries.isEmpty()) {
+                return entries;
+            }
+            List<Entry> filtered = new ArrayList<>(entries.size());
+            for (Entry entry : entries) {
+                if (entry.isDirectory) {
+                    if (!isRootListing && entry.displayName.startsWith(".")) {
+                        continue;
+                    }
+                    if (hasMatchingFile(entry.realFile)) {
+                        filtered.add(entry);
+                    }
+                } else if (matchesFile(entry.displayName)) {
+                    filtered.add(entry);
+                }
+            }
+            return filtered;
+        }
+
+        public boolean hasMatchingFile(File dir) {
+            if (allowAll) {
+                return true;
+            }
+            if (dir == null || !dir.isDirectory() || !dir.canRead()) {
+                return false;
+            }
+            Deque<File> stack = new ArrayDeque<>();
+            Set<String> visited = new HashSet<>();
+            stack.push(dir);
+            while (!stack.isEmpty()) {
+                File current = stack.pop();
+                String canonical;
+                try {
+                    canonical = current.getCanonicalPath();
+                } catch (IOException e) {
+                    continue;
+                }
+                if (!visited.add(canonical)) {
+                    continue;
+                }
+                File[] children = current.listFiles();
+                if (children == null) {
+                    continue;
+                }
+                for (File child : children) {
+                    String name = child.getName();
+                    if (name.startsWith(".")) {
+                        continue;
+                    }
+                    if (child.isFile()) {
+                        if (child.canRead() && matchesFile(name)) {
+                            return true;
+                        }
+                    } else if (child.isDirectory() && child.canRead()) {
+                        stack.push(child);
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static String extractExtension(String name) {
+            int dot = name.lastIndexOf('.');
+            if (dot <= 0 || dot == name.length() - 1) {
+                return "";
+            }
+            return name.substring(dot).toLowerCase(Locale.US);
+        }
+    }
 
     public static final class MountPreview {
         public final String displayName;

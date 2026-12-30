@@ -13,6 +13,7 @@ import java.util.UUID;
 public final class ServerConfig {
     public static final int DEFAULT_FTP_PORT = 2121;
     public static final int DEFAULT_DLNA_PORT = 8200;
+    public static final int DEFAULT_WEBDAV_PORT = 8080;
     public static final int PASV_PORT_MIN = 2122;
     public static final int PASV_PORT_MAX = 2140;
     public static final String DEFAULT_SERVER_NAME = "LAN Media Server";
@@ -23,6 +24,7 @@ public final class ServerConfig {
     private static final String PREFS_NAME = "lan_media_server_prefs";
     private static final String KEY_PORT = "ftp_port";
     private static final String KEY_DLNA_PORT = "dlna_port";
+    private static final String KEY_WEBDAV_PORT = "webdav_port";
     private static final String KEY_FTP_ENABLED = "ftp_enabled";
     private static final String KEY_FTP_SHOW_VIDEOS = "ftp_show_videos";
     private static final String KEY_FTP_SHOW_MUSIC = "ftp_show_music";
@@ -34,6 +36,11 @@ public final class ServerConfig {
     private static final String KEY_DLNA_SHOW_PICTURES = "dlna_show_pictures";
     private static final String KEY_DLNA_SHOW_FOLDERS = "dlna_show_folders";
     private static final String KEY_DLNA_UDN = "dlna_udn";
+    private static final String KEY_WEBDAV_ENABLED = "webdav_enabled";
+    private static final String KEY_WEBDAV_SHOW_VIDEOS = "webdav_show_videos";
+    private static final String KEY_WEBDAV_SHOW_MUSIC = "webdav_show_music";
+    private static final String KEY_WEBDAV_SHOW_PICTURES = "webdav_show_pictures";
+    private static final String KEY_WEBDAV_SHOW_OTHER = "webdav_show_other";
     private static final String KEY_SERVER_NAME = "server_name";
     private static final String KEY_IDLE_TIMEOUT_MINUTES = "idle_timeout_minutes";
     private static final String KEY_FOLDERS = "shared_folders_json";
@@ -153,6 +160,56 @@ public final class ServerConfig {
         String generated = "uuid:" + UUID.randomUUID().toString();
         prefs.edit().putString(KEY_DLNA_UDN, generated).apply();
         return generated;
+    }
+
+    public int getWebDavPort() {
+        int port = prefs.getInt(KEY_WEBDAV_PORT, DEFAULT_WEBDAV_PORT);
+        return (port >= 1024 && port <= 65535) ? port : DEFAULT_WEBDAV_PORT;
+    }
+
+    public void setWebDavPort(int port) {
+        int safePort = (port >= 1024 && port <= 65535) ? port : DEFAULT_WEBDAV_PORT;
+        prefs.edit().putInt(KEY_WEBDAV_PORT, safePort).apply();
+    }
+
+    public boolean isWebDavEnabled() {
+        return prefs.getBoolean(KEY_WEBDAV_ENABLED, false);
+    }
+
+    public void setWebDavEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_WEBDAV_ENABLED, enabled).apply();
+    }
+
+    public boolean isWebDavShowVideos() {
+        return prefs.getBoolean(KEY_WEBDAV_SHOW_VIDEOS, true);
+    }
+
+    public void setWebDavShowVideos(boolean show) {
+        prefs.edit().putBoolean(KEY_WEBDAV_SHOW_VIDEOS, show).apply();
+    }
+
+    public boolean isWebDavShowMusic() {
+        return prefs.getBoolean(KEY_WEBDAV_SHOW_MUSIC, true);
+    }
+
+    public void setWebDavShowMusic(boolean show) {
+        prefs.edit().putBoolean(KEY_WEBDAV_SHOW_MUSIC, show).apply();
+    }
+
+    public boolean isWebDavShowPictures() {
+        return prefs.getBoolean(KEY_WEBDAV_SHOW_PICTURES, true);
+    }
+
+    public void setWebDavShowPictures(boolean show) {
+        prefs.edit().putBoolean(KEY_WEBDAV_SHOW_PICTURES, show).apply();
+    }
+
+    public boolean isWebDavShowOther() {
+        return prefs.getBoolean(KEY_WEBDAV_SHOW_OTHER, true);
+    }
+
+    public void setWebDavShowOther(boolean show) {
+        prefs.edit().putBoolean(KEY_WEBDAV_SHOW_OTHER, show).apply();
     }
 
     public String getServerName() {
